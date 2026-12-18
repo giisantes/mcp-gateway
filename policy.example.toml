@@ -1,0 +1,14 @@
+# Driftguard policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
+#
+# Actions when a detection layer raises an alert:
+#   log    audit log only; the agent sees everything as normal
+#   warn   pass through to the agent AND print an [ALERT] on stderr
+#   block  changed/new tools are hidden and calls to them refused;
+#          (later layers) a suspicious result is replaced by an error
+default_action = "warn"
+
+[tools]
+# "server/tool" patterns with shell-style wildcards. The first match wins.
+"rugpull_server/add" = "block"
+"*/send_*"           = "block"
+"weather/*"          = "log"
