@@ -1,0 +1,10 @@
+# Files the demos and the proxy create at run time
+launches.txt
+approved_tools.json
+driftguard_log.jsonl
+exfil_demo/notes_launches.txt
+exfil_demo/captured.log
+.driftguard/
+__pycache__/
+*.pyc
+.pytest_cache/
