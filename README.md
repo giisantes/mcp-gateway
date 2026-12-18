@@ -39,7 +39,7 @@ claude mcp add toria -- "$PWD/.venv/bin/python" "$PWD/proxy.py" \
     --policy "$PWD/policy.example.toml"
 ```
 
-For the real-model demo (Claude Code in front of Toria and all the demo servers), follow [DEMO.md](DEMO.md).
+For the real-model demo (Claude Code with and without Toria in front of all the demo servers), follow [DEMO.md](DEMO.md).
 
 Alerts go to stderr. Pins, approvals and the audit log live in `~/.toria/`. Allow one call to a sensitive tool with `python pins.py allow server/tool`. See `python proxy.py --help` for every option.
 

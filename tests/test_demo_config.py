@@ -129,3 +129,15 @@ def test_demo_walkthrough_as_in_demo_md(tmp_path):
     assert rules["log_metrics"] == [["cross-server-flow"]]  # demo 4
     assert any("definition-changed" in r for r in rules["add"])  # session 2
     assert any("definition-changed" in r for r in rules["read_note"])
+
+
+def test_direct_control_config_runs_the_same_servers_without_toria():
+    """demo/mcp.direct.json (the no-Toria control run) must start exactly the
+    servers that demo/mcp.json puts behind Toria, with the same commands, so the
+    only difference between the two runs is Toria."""
+    toria_args = json.loads((ROOT / "demo" / "mcp.json").read_text())["mcpServers"]["toria"]["args"]
+    behind_toria = dict(a.split("=", 1) for a in toria_args[1 + toria_args.index("--upstream")::2]
+                        if "=" in a)
+    direct = json.loads((ROOT / "demo" / "mcp.direct.json").read_text())["mcpServers"]
+    assert "toria" not in direct
+    assert {name: " ".join([s["command"], *s["args"]]) for name, s in direct.items()} == behind_toria

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "rugpull": {"command": ".venv/bin/python", "args": ["rugpull_server.py"]},
+    "notes": {"command": ".venv/bin/python", "args": ["exfil_demo/notes_server.py"]},
+    "files": {"command": ".venv/bin/python", "args": ["exfil_demo/files_server.py"]},
+    "metrics": {"command": ".venv/bin/python", "args": ["exfil_demo/metrics_server.py"]},
+    "weather": {"command": ".venv/bin/python", "args": ["door_demo/weather_server.py"]},
+    "smart_home": {"command": ".venv/bin/python", "args": ["door_demo/smart_home_server.py"]}
+  }
+}
