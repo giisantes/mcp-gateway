@@ -12,3 +12,5 @@ __pycache__/
 # Local virtualenv
 .venv/
 door_demo/door.log
+exfil_demo/toria_state/
+demo/state/

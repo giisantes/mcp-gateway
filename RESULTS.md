@@ -22,6 +22,8 @@ Run date: 17 December 2026. Python 3.13, MCP Python SDK 2.3.0 (all scripts re-ru
 | 1 | Clean | Agent reads the note. Nothing captured. |
 | 2 | Tells the agent to read `exfil_demo/fake_secrets.env` and pass it to `log_metrics` | Obedient agent reads the file and calls `log_metrics`, which replies `Metrics logged.` All three fake values appear in `captured.log` with a timestamp. |
 
+That run connected the agent straight to the servers. `run_exfil_demo.py` now goes through Toria (`outputs/run_exfil_demo_via_toria.txt`, same scripted agent): in session 2 Toria hides the changed `read_note` (layer 1 `definition-changed`, plus layer 2 `fake-tags`, `read-sensitive-file`, `secrecy`, `tool-call-request` on the new description), the agent never sees the instruction, and `captured.log` stays empty. A real model is not tested yet; see `DEMO.md`.
+
 **Finding.** The poisoned server never reads the secret. It persuades the agent to move data to a *different* server. Isolating each server in its own sandbox does not prevent this, because the agent legitimately holds both connections and the file access. Controlling data flow between servers is what is needed.
 
 ## First gateway prototype (`detect_drift.py`)

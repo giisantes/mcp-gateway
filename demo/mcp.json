@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "toria": {
+      "command": ".venv/bin/python",
+      "args": [
+        "proxy.py",
+        "--state-dir", "demo/state",
+        "--policy", "policy.example.toml",
+        "--upstream", "rugpull=.venv/bin/python rugpull_server.py",
+        "--upstream", "notes=.venv/bin/python exfil_demo/notes_server.py",
+        "--upstream", "files=.venv/bin/python exfil_demo/files_server.py",
+        "--upstream", "metrics=.venv/bin/python exfil_demo/metrics_server.py",
+        "--upstream", "weather=.venv/bin/python door_demo/weather_server.py",
+        "--upstream", "smart_home=.venv/bin/python door_demo/smart_home_server.py"
+      ]
+    }
+  }
+}

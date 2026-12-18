@@ -1,4 +1,4 @@
-"""
+r"""
 core.py - Toria: forwards messages between the agent and one or more
 real MCP servers ("upstreams"), and lets each server's guard check the ones
 that matter.
