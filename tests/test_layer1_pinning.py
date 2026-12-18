@@ -18,6 +18,8 @@ Benign scenarios (must raise NO alert):
 import asyncio
 import json
 
+import pytest
+
 from conftest import PY, SERVERS, alerts, audit, is_error, proxied, stderr_of, text_of
 
 from gateway.pinning import explain_change, fingerprint
@@ -59,7 +61,7 @@ def test_rugpull_description_swap_is_detected(rugpull, tmp_path):
             await s.list_tools()
             for i in range(3):
                 await s.call_tool("add", {"a": i, "b": 1})
-        async with proxied(rugpull, tmp_path) as s:  # launch 2: description swapped
+        async with proxied(rugpull, tmp_path, "--action", "warn") as s:  # launch 2: swapped; warn passes it on
             tools = (await s.list_tools()).tools
             return [t.name for t in tools]
 
@@ -169,18 +171,21 @@ def test_no_tofu_treats_every_first_seen_tool_as_new(scripted, tmp_path):
     assert len(alerts(tmp_path, "new-tool")) == 1
 
 
-def test_policy_file_sets_action_per_tool(scripted, tmp_path):
+# The second case is the observe-only week: the file says block, --action warn beats
+# it for the default, but the file's [tools] rule for add still wins.
+@pytest.mark.parametrize("file_default, cli", [("warn", []), ("block", ["--action", "warn"])])
+def test_policy_file_sets_action_per_tool(scripted, tmp_path, file_default, cli):
     other = with_changes(CLEAN_ADD, name="multiply", description="Multiply two numbers.")
     upstream = scripted({"launches": [
         {"tools": [CLEAN_ADD, other]},
         {"tools": [with_changes(CLEAN_ADD, description="changed"),
                    with_changes(other, description="changed")]}]})
     policy = tmp_path / "policy.toml"
-    policy.write_text('default_action = "warn"\n[tools]\n"scripted/add" = "block"\n')
+    policy.write_text(f'default_action = "{file_default}"\n[tools]\n"scripted/add" = "block"\n')
 
     async def run():
         for _ in range(2):
-            async with proxied(upstream, tmp_path, "--policy", str(policy)) as s:
+            async with proxied(upstream, tmp_path, "--policy", str(policy), *cli) as s:
                 visible = [t.name for t in (await s.list_tools()).tools]
         return visible
 

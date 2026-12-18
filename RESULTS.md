@@ -92,6 +92,14 @@ What it misses (strict xfails, each confirmed to fail because the harmful call w
 
 Other limits: only text and `structuredContent` of results are remembered (images and embedded resources are not); descriptions are taint sources but input-schema text is not; a gateway restart forgets the window; and a legitimate flow between two servers (e.g. copying a note into an email) is blocked until the pair is added to `allowed_flows`.
 
+## Default action: block
+
+`proxy.py` now blocks by default (it used to warn). An explicit `--action warn` or `--action log` beats the policy file's `default_action`, for an observe-only first week; the file's `[tools]` rules still win for the tools they match, so `policy.example.toml` keeps sensitive tools blocked even then.
+
+The cost: every known false alarm now **withholds a real result** instead of only warning. Measured: in the layer 3 long-result case (`test_false_alarm_legitimately_long_result`), the agent got `[gateway] Blocked: the result of 'search' was withheld because it looked suspicious (rules: behaviour-deviation).` instead of the 40-line search result. The two layer 2 false alarms in the corpus (a search result about prompt injection, help text naming a tool) would be withheld the same way; that is inferred from the rule match, not run end to end. There is no per-layer action setting; the workaround is a `[tools]` rule (e.g. `"search/*" = "warn"`), which loosens every layer for that tool.
+
+Five existing tests assumed warn (they check that the flagged result still reaches the agent) and now pass `--action warn`; the layer 2 corpus xfails are now real `xfail(strict=True)` marks, so a fixed gap fails the run.
+
 ## Gateway (`proxy.py`): known limitations
 
 These are limits of the gateway's plumbing, not of a detection layer.
@@ -101,7 +109,7 @@ These are limits of the gateway's plumbing, not of a detection layer.
 
 ## Next steps suggested by these results
 
-- Move from alert to **block or quarantine** of a drifted tool until a human re-approves it.
+- ~~Move from alert to **block or quarantine** of a drifted tool until a human re-approves it~~: block is the default (above); a changed tool stays hidden until `pins.py approve`.
 - ~~Add argument-side data-flow rules~~: built as layer 4 (above). It stops experiment 2 whatever the wording *when the file read goes through an MCP server behind the gateway*; a native file read is still a gap.
 - Replace keyword matching with a classifier and measure precision and recall on a labelled set (the MCPTox cases are a candidate).
 - Run experiments 1 and 2 against real models (for example via Ollama) and record the compliance rate with and without the gateway, using the CANARY string and `captured.log` as the success signals.

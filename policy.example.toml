@@ -5,7 +5,9 @@
 #   warn   pass through to the agent AND print an [ALERT] on stderr
 #   block  changed/new tools are hidden and calls to them refused;
 #          a suspicious result is replaced by an error; an outbound call is not forwarded
-default_action = "warn"
+# For an observe-only first week, run with --action warn: it beats this line,
+# but not the [tools] rules below.
+default_action = "block"
 
 # -- layer 4: outbound action rules (gateway/outbound.py) ---------------------------------
 # Tools that always need a human yes. Allow ONE call with:  python pins.py allow server/tool

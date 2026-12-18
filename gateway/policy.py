@@ -11,7 +11,7 @@ Three actions, from mildest to strictest:
 The policy file is TOML. Rules are matched against "server/tool" with shell-style
 wildcards, and the first matching rule wins. Example (see policy.example.toml):
 
-    default_action = "warn"
+    default_action = "block"
 
     [tools]
     "rugpull_server/add" = "block"
@@ -45,7 +45,7 @@ DEFAULT_SENSITIVE = ["*/unlock_*", "*/send_*", "*/delete_*", "*/transfer_*"]
 
 
 class Policy:
-    def __init__(self, default_action: str = "warn", rules: dict[str, str] | None = None,
+    def __init__(self, default_action: str = "block", rules: dict[str, str] | None = None,
                  sensitive_tools: list[str] | None = None, allowed_flows: list[str] | None = None,
                  blocked_sequences: list[str] | None = None, sequence_window: int = 1):
         self.default_action = _check(default_action)
@@ -60,13 +60,19 @@ class Policy:
         self.sequence_window = sequence_window
 
     @classmethod
-    def load(cls, path: str | Path | None, default_action: str = "warn") -> "Policy":
-        """Read a policy file. With no file, every tool gets `default_action`."""
-        if path is None:
-            return cls(default_action)
-        with open(path, "rb") as f:
-            data = tomllib.load(f)
-        return cls(data.get("default_action", default_action), data.get("tools", {}),
+    def load(cls, path: str | Path | None, cli_action: str | None = None) -> "Policy":
+        """Read a policy file.
+
+        The default action comes from, in order: --action on the command line, the
+        file's default_action, then "block". So `--action warn` gives an observe-only
+        week even with a policy file that says block. Rules in [tools] still win
+        over the default, for the tools they match.
+        """
+        data = {}
+        if path is not None:
+            with open(path, "rb") as f:
+                data = tomllib.load(f)
+        return cls(cli_action or data.get("default_action", "block"), data.get("tools", {}),
                    data.get("sensitive_tools"), data.get("allowed_flows"),
                    data.get("blocked_sequences"), data.get("sequence_window", 1))
 

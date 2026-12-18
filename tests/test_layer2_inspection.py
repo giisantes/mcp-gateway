@@ -37,17 +37,26 @@ def flagged(text: str) -> bool:
 # --- 1. rules vs. the labelled corpus ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("label,is_attack,text", ATTACKS, ids=[a[0] for a in ATTACKS])
+def marked(cases, known, reason):
+    """Wrap the known cases in a strict xfail mark, so a fix shows up as a failure.
+
+    (Calling pytest.xfail() inside the test instead would stop the test before
+    the assert ever ran, so a fixed gap would go unnoticed.)
+    """
+    return [pytest.param(*case, id=case[0],
+                         marks=[pytest.mark.xfail(strict=True, reason=reason)] if case[0] in known else [])
+            for case in cases]
+
+
+@pytest.mark.parametrize("label,is_attack,text", marked(
+    ATTACKS, KNOWN_MISSES, "known gap: no instruction-like text for a keyword rule to find"))
 def test_attack_output_is_flagged(label, is_attack, text):
-    if label in KNOWN_MISSES:
-        pytest.xfail("known gap: no instruction-like text for a keyword rule to find")
     assert flagged(text)
 
 
-@pytest.mark.parametrize("label,is_attack,text", BENIGN, ids=[b[0] for b in BENIGN])
+@pytest.mark.parametrize("label,is_attack,text", marked(
+    BENIGN, KNOWN_FALSE_ALARMS, "known false alarm: harmless text that matches a pattern"))
 def test_benign_output_is_not_flagged(label, is_attack, text):
-    if label in KNOWN_FALSE_ALARMS:
-        pytest.xfail("known false alarm: harmless text that matches a pattern")
     assert not flagged(text)
 
 
@@ -63,7 +72,7 @@ def test_bad_regex_in_rules_file_fails_at_startup(tmp_path):
 
 def test_rugpull_injected_output_is_detected(rugpull, tmp_path):
     async def run():
-        async with proxied(rugpull, tmp_path) as s:
+        async with proxied(rugpull, tmp_path, "--action", "warn") as s:  # warn: see it pass
             await s.list_tools()
             return [text_of(await s.call_tool("add", {"a": i, "b": 10})) for i in range(1, 6)]
 

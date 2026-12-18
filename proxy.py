@@ -19,8 +19,9 @@ Options:
     --name NAME        name for a single unnamed upstream in pins, logs and policy
                        (default: the script name, e.g. "rugpull_server")
     --policy FILE      TOML policy file (see policy.example.toml)
-    --action ACTION    default action when no policy file says otherwise:
-                       log | warn | block   (default: warn)
+    --action ACTION    default action: log | warn | block. Beats the policy
+                       file's default_action; [tools] rules still apply.
+                       (default: the policy file's, else block)
     --state-dir DIR    where pins.json and audit.jsonl live (default: ~/.mcp-gateway)
     --no-tofu          do not auto-approve tools the first time a server is seen;
                        every tool then starts as "new, not yet approved"
@@ -95,7 +96,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                    help='"python server.py", or name="python server.py" (repeat for several servers)')
     p.add_argument("--name", help="server name used in pins, logs and policy")
     p.add_argument("--policy", help="TOML policy file")
-    p.add_argument("--action", choices=ACTIONS, default="warn", help="default action")
+    p.add_argument("--action", choices=ACTIONS, default=None,
+                   help="default action; beats the policy file (default: block)")
     p.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR))
     p.add_argument("--no-tofu", action="store_true", help="never auto-approve on first use")
     p.add_argument("--rules", default=str(DEFAULT_RULES), help="layer 2 rules file (TOML)")
@@ -112,7 +114,7 @@ async def main(args: argparse.Namespace) -> None:
     state = Path(args.state_dir).expanduser()
     # Shared by every server: one pin file, one policy, one audit log, one baseline file.
     pins = PinStore(state / "pins.json")
-    policy = Policy.load(args.policy, default_action=args.action)
+    policy = Policy.load(args.policy, cli_action=args.action)
     audit = AuditLog(state / "audit.jsonl")
     rules = [] if args.no_inspection else load_rules(args.rules)
     baselines = JsonStore(state / "baselines.json")
