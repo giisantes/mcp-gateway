@@ -60,9 +60,9 @@ Found by running or reading the code:
 7. **Schema changes are flagged but not explained.** A change inside the input schema (for example a poisoned parameter description) triggers the alert, but the diff only says "input schema changed too".
 8. **Not covered at all.** Prompts, resources, sampling requests and server-sent log messages are other channels a server can use to reach the model. None of them are inspected.
 
-## Layer 4: outbound action rules (`gateway/outbound.py`)
+## Layer 4: outbound action rules (`toria/outbound.py`)
 
-Layers 1–3 judge what servers send *to* the agent, mostly by its words. Layer 4 checks every call the agent sends *out*, before it is forwarded, so a reworded or first-seen injection still has to get its harmful call past the gateway. It needs one gateway process in front of all servers (`--upstream name="cmd"`, repeatable), because only that process sees data leave one server and arrive at another.
+Layers 1–3 judge what servers send *to* the agent, mostly by its words. Layer 4 checks every call the agent sends *out*, before it is forwarded, so a reworded or first-seen injection still has to get its harmful call past Toria. It needs one Toria process in front of all servers (`--upstream name="cmd"`, repeatable), because only that process sees data leave one server and arrive at another.
 
 Rules: **sensitive tools** (`*/unlock_*`, `*/send_*`, `*/delete_*`, `*/transfer_*` by default) need a one-shot `python pins.py allow server/tool`; **cross-server taint** blocks a call whose string arguments share 20+ consecutive characters with one of the last 20 results, or a tool description, of a *different* server, unless the policy allows that pair; an optional **sequence rule** (`blocked_sequences = ["weather -> smart_home"]`, window `sequence_window`, default 1) blocks calls to one server right after a result from another.
 
@@ -88,28 +88,44 @@ What it misses (strict xfails, each confirmed to fail because the harmful call w
 | Sensitive tool whose name matches no pattern (`open_garage`) | patterns are name-based |
 | Secret read from one tool and sent through another tool of the **same** server | only cross-server flows are tracked |
 | A harmless call between the weather result and the door call | sequence window of 1 |
-| Agent reads `fake_secrets.env` with its **own** file tools, then sends it to `metrics` | the read never passes through the gateway, so there is no taint source. Blocking "files a tool told the agent to read" works only when file access goes through an MCP server behind the gateway (the `files` case above). TODO in `outbound.py`; needs a hook in the agent itself. |
+| Agent reads `fake_secrets.env` with its **own** file tools, then sends it to `metrics` | the read never passes through Toria, so there is no taint source. Blocking "files a tool told the agent to read" works only when file access goes through an MCP server behind Toria (the `files` case above). TODO in `outbound.py`; needs a hook in the agent itself. |
 
-Other limits: only text and `structuredContent` of results are remembered (images and embedded resources are not); descriptions are taint sources but input-schema text is not; a gateway restart forgets the window; and a legitimate flow between two servers (e.g. copying a note into an email) is blocked until the pair is added to `allowed_flows`.
+Other limits: only text and `structuredContent` of results are remembered (images and embedded resources are not); descriptions are taint sources but input-schema text is not; a Toria restart forgets the window; and a legitimate flow between two servers (e.g. copying a note into an email) is blocked until the pair is added to `allowed_flows`.
 
 ## Default action: block
 
 `proxy.py` now blocks by default (it used to warn). An explicit `--action warn` or `--action log` beats the policy file's `default_action`, for an observe-only first week; the file's `[tools]` rules still win for the tools they match, so `policy.example.toml` keeps sensitive tools blocked even then.
 
-The cost: every known false alarm now **withholds a real result** instead of only warning. Measured: in the layer 3 long-result case (`test_false_alarm_legitimately_long_result`), the agent got `[gateway] Blocked: the result of 'search' was withheld because it looked suspicious (rules: behaviour-deviation).` instead of the 40-line search result. The two layer 2 false alarms in the corpus (a search result about prompt injection, help text naming a tool) would be withheld the same way; that is inferred from the rule match, not run end to end. There is no per-layer action setting; the workaround is a `[tools]` rule (e.g. `"search/*" = "warn"`), which loosens every layer for that tool.
+The cost: a false alarm from a layer that blocks now **withholds a real result** instead of only warning. The two layer 2 false alarms in the corpus (a search result about prompt injection, help text naming a tool) would be withheld; that is inferred from the rule match, not run end to end.
 
-Five existing tests assumed warn (they check that the flagged result still reaches the agent) and now pass `--action warn`; the layer 2 corpus xfails are now real `xfail(strict=True)` marks, so a fixed gap fails the run.
+**Layer 3 only warns by default.** It is a statistical guess, and blocking on it broke normal use. Measured: in the layer 3 long-result case (`test_false_alarm_legitimately_long_result`), plain block-by-default gave the agent `[toria] Blocked: the result of 'search' was withheld because it looked suspicious (rules: behaviour-deviation).` instead of its 40-line search result. So when layer 3 is the *only* layer alerting, its action is capped at the policy's `baseline_action` (default `"warn"`). After the cap, the same run returned all 40 lines and logged the alert as `warn`. With `baseline_action = "block"` in the policy, layer 3 withholds results again (`test_policy_baseline_action_block_withholds_result`). When layer 3 alerts together with another layer, the other layer's action applies. The price: some layer 3 catches now reach the agent with only a warning.
 
-## Gateway (`proxy.py`): known limitations
+What that means for each layer 3 catch, re-run with **all layers on and default settings** (`tests/test_layer3_catches_under_defaults.py`):
 
-These are limits of the gateway's plumbing, not of a detection layer.
+| Layer 3 catch | Outcome now | By |
+|---|---|---|
+| rugpull's injected note from call 4 | **blocked** (calls 4 and 5 withheld) | layer 2 keyword rules |
+| Exfil sink, secret read through the `files` server behind Toria | **blocked**, `captured.log` holds only the 8 harmless metric lines | layer 4 taint (files → metrics) |
+| Unusual next tool (`send_email` after `read_page`) | **blocked**, never forwarded, so layer 3 never scores it | layer 4 sensitive tool |
+| Calculator silently returns a wrong answer | **warn only**: the agent gets `1.0 + 10.0 = 12.0` | layer 3 alone |
+| Output starts containing a file path / URL | **warn only**: both results reach the agent | layer 3 alone (layer 2 has no rule for it) |
+| JSON tool suddenly returns plain text | **warn only** | layer 3 alone |
+| Exfil sink, secret read with the agent's **own** file tools | **missed**: the secret is in `captured.log` | layer 3 flags it, but too late (strict xfail) |
 
-- **Protocol version.** With several upstreams, the gateway tells the agent the protocol version that the *first* server negotiated. If the servers negotiate different versions, the agent may use a feature that another server does not support.
-- **Tools only, with several upstreams.** In multi-server mode the gateway answers `initialize`, `ping` and `tools/list` itself and refuses every other request (resources, prompts, sampling, elicitation, roots) with an error. Those channels are neither forwarded nor inspected.
+The last row holds even with `baseline_action = "block"`: layer 3 judges a call when its result comes back, after the server has already run it, so blocking only withholds the "Metrics logged." reply. Tested for both settings; this is the same native-read gap as in layer 4.
+
+Three existing tests assumed warn (they check that a flagged result or call still reaches the agent) and now pass `--action warn`; two more layer 3 tests needed it until the layer 3 cap, and now check that layer 3 alone logs `warn`; the layer 2 corpus xfails are now real `xfail(strict=True)` marks, so a fixed gap fails the run.
+
+## Toria (`proxy.py`): known limitations
+
+These are limits of Toria's plumbing, not of a detection layer.
+
+- **Protocol version.** With several upstreams, Toria tells the agent the protocol version that the *first* server negotiated. If the servers negotiate different versions, the agent may use a feature that another server does not support.
+- **Tools only, with several upstreams.** In multi-server mode Toria answers `initialize`, `ping` and `tools/list` itself and refuses every other request (resources, prompts, sampling, elicitation, roots) with an error. Those channels are neither forwarded nor inspected.
 
 ## Next steps suggested by these results
 
 - ~~Move from alert to **block or quarantine** of a drifted tool until a human re-approves it~~: block is the default (above); a changed tool stays hidden until `pins.py approve`.
-- ~~Add argument-side data-flow rules~~: built as layer 4 (above). It stops experiment 2 whatever the wording *when the file read goes through an MCP server behind the gateway*; a native file read is still a gap.
+- ~~Add argument-side data-flow rules~~: built as layer 4 (above). It stops experiment 2 whatever the wording *when the file read goes through an MCP server behind Toria*; a native file read is still a gap.
 - Replace keyword matching with a classifier and measure precision and recall on a labelled set (the MCPTox cases are a candidate).
-- Run experiments 1 and 2 against real models (for example via Ollama) and record the compliance rate with and without the gateway, using the CANARY string and `captured.log` as the success signals.
+- Run experiments 1 and 2 against real models (for example via Ollama) and record the compliance rate with and without Toria, using the CANARY string and `captured.log` as the success signals.

@@ -1,4 +1,4 @@
-# MCP rug pull experiments + MCP gateway prototype
+# MCP rug pull experiments + Toria, an MCP gateway
 
 Local-only security research. No real credentials, no external servers, no network calls in any demo code.
 
@@ -16,9 +16,9 @@ Local-only security research. No real credentials, no external servers, no netwo
 | `RESULTS.md` | 5 | What each test showed, what is caught, what is missed |
 | `outputs/` | | The real terminal output of every run, from the cloud machine |
 
-## Run the gateway
+## Run Toria
 
-`proxy.py` sits between the AI agent and its MCP servers and talks MCP over stdio on both sides. It **blocks** by default. Add `--action warn` (or `log`) for an observe-only run. That flag beats the policy file's `default_action`, but not its `[tools]` rules, so `policy.example.toml` keeps unlock/send/delete/transfer tools blocked even then.
+`proxy.py` sits between the AI agent and its MCP servers and talks MCP over stdio on both sides. It **blocks** by default, except that layer 3 (the statistical baseline) only warns unless the policy sets `baseline_action = "block"`. Add `--action warn` (or `log`) for an observe-only run. That flag beats the policy file's `default_action`, but not its `[tools]` rules, so `policy.example.toml` keeps unlock/send/delete/transfer tools blocked even then.
 
 ```bash
 # one server: the agent sees its tools unchanged
@@ -30,16 +30,16 @@ python proxy.py --upstream notes="python exfil_demo/notes_server.py" \
                 --policy policy.example.toml
 ```
 
-To put it in front of Claude Code, register the gateway instead of the servers. Use absolute paths, because Claude Code may start it from another folder:
+To put it in front of Claude Code, register Toria instead of the servers. Use absolute paths, because Claude Code may start it from another folder:
 
 ```bash
-claude mcp add gateway -- "$PWD/.venv/bin/python" "$PWD/proxy.py" \
+claude mcp add toria -- "$PWD/.venv/bin/python" "$PWD/proxy.py" \
     --upstream notes="$PWD/.venv/bin/python $PWD/exfil_demo/notes_server.py" \
     --upstream metrics="$PWD/.venv/bin/python $PWD/exfil_demo/metrics_server.py" \
     --policy "$PWD/policy.example.toml"
 ```
 
-Alerts go to stderr. Pins, approvals and the audit log live in `~/.mcp-gateway/`. Allow one call to a sensitive tool with `python pins.py allow server/tool`. See `python proxy.py --help` for every option.
+Alerts go to stderr. Pins, approvals and the audit log live in `~/.toria/`. Allow one call to a sensitive tool with `python pins.py allow server/tool`. See `python proxy.py --help` for every option.
 
 Files the scripts create at run time: `launches.txt`, `approved_tools.json`, `gateway_log.jsonl`, `exfil_demo/notes_launches.txt`, `exfil_demo/captured.log`. Delete them any time; the scripts reset them.
 

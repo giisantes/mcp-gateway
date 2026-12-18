@@ -1,4 +1,4 @@
-# Gateway policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
+# Toria policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
 #
 # Actions when a detection layer raises an alert:
 #   log    audit log only; the agent sees everything as normal
@@ -9,7 +9,7 @@
 # but not the [tools] rules below.
 default_action = "block"
 
-# -- layer 4: outbound action rules (gateway/outbound.py) ---------------------------------
+# -- layer 4: outbound action rules (toria/outbound.py) ---------------------------------
 # Tools that always need a human yes. Allow ONE call with:  python pins.py allow server/tool
 sensitive_tools   = ["*/unlock_*", "*/send_*", "*/delete_*", "*/transfer_*"]
 # Server pairs whose data MAY flow from the first to the second ("a -> b").
@@ -18,6 +18,11 @@ allowed_flows     = []
 blocked_sequences = ["weather -> smart_home"]
 # "Right after" = within this many of the most recent tool results.
 sequence_window   = 1
+
+# -- layer 3: behavioural baseline (toria/baseline.py) ----------------------------------
+# Layer 3 is a statistical guess, so on its own it only warns, whatever the action above.
+# "block" lets it withhold results; "log" silences it. Default "warn".
+baseline_action   = "warn"
 
 [tools]
 # "server/tool" patterns with shell-style wildcards. The first match wins.

@@ -1,12 +1,12 @@
 """
-proxy.py - start the gateway in front of one or more MCP servers.
+proxy.py - start Toria in front of one or more MCP servers.
 
-Instead of starting the MCP servers directly, the agent starts this gateway and
+Instead of starting the MCP servers directly, the agent starts Toria and
 tells it how to start the real servers. One server (tool names unchanged):
 
     python proxy.py --upstream "python rugpull_server.py"
 
-Several servers in one gateway process (tools shown as notes__read_note etc.):
+Several servers in one Toria process (tools shown as notes__read_note etc.):
 
     python proxy.py --upstream notes="python exfil_demo/notes_server.py" \
                     --upstream metrics="python exfil_demo/metrics_server.py"
@@ -22,7 +22,7 @@ Options:
     --action ACTION    default action: log | warn | block. Beats the policy
                        file's default_action; [tools] rules still apply.
                        (default: the policy file's, else block)
-    --state-dir DIR    where pins.json and audit.jsonl live (default: ~/.mcp-gateway)
+    --state-dir DIR    where pins.json and audit.jsonl live (default: ~/.toria)
     --no-tofu          do not auto-approve tools the first time a server is seen;
                        every tool then starts as "new, not yet approved"
     --rules FILE       layer 2 rules (default: rules/output_rules.toml)
@@ -47,18 +47,18 @@ from pathlib import Path
 
 import anyio
 
-from gateway.audit import AuditLog
-from gateway.core import SEP, Proxy, Upstream
-from gateway.baseline import Baseline
-from gateway.guard import Guard
-from gateway.inspection import DEFAULT_RULES, load_rules
-from gateway.outbound import Outbound
-from gateway.pinning import PinStore
-from gateway.policy import ACTIONS, Policy
-from gateway.store import JsonStore
-from gateway.transport import client_side_stdio, upstream_stdio
+from toria.audit import AuditLog
+from toria.core import SEP, Proxy, Upstream
+from toria.baseline import Baseline
+from toria.guard import Guard
+from toria.inspection import DEFAULT_RULES, load_rules
+from toria.outbound import Outbound
+from toria.pinning import PinStore
+from toria.policy import ACTIONS, Policy
+from toria.store import JsonStore
+from toria.transport import client_side_stdio, upstream_stdio
 
-DEFAULT_STATE_DIR = Path.home() / ".mcp-gateway"
+DEFAULT_STATE_DIR = Path.home() / ".toria"
 
 
 NAMED = re.compile(r"([a-z0-9_-]+)=(.+)")  # notes="python notes_server.py"
@@ -91,7 +91,7 @@ def default_name(command: str) -> str:
 
 
 def parse_args(argv=None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="MCP gateway: guards an AI agent's MCP servers")
+    p = argparse.ArgumentParser(description="Toria, an MCP gateway: guards an AI agent's MCP servers")
     p.add_argument("--upstream", action="append", required=True,
                    help='"python server.py", or name="python server.py" (repeat for several servers)')
     p.add_argument("--name", help="server name used in pins, logs and policy")
@@ -130,16 +130,16 @@ async def main(args: argparse.Namespace) -> None:
         )
 
     async with client_side_stdio() as client:
-        async with AsyncExitStack() as stack:  # stops every server process when the gateway stops
+        async with AsyncExitStack() as stack:  # stops every server process when Toria stops
             upstreams = []
             for name, command in args.upstreams:
-                print(f"[gateway] guarding '{name}': {command}  (state: {state})", file=sys.stderr)
+                print(f"[toria] guarding '{name}': {command}  (state: {state})", file=sys.stderr)
                 channel = await stack.enter_async_context(upstream_stdio(command, name))
                 upstreams.append(Upstream(name, channel, guard_for(name), outbound))
             proxy = Proxy(upstreams, args.prefixed)
             await proxy.run(client)
         # Every server is stopped now. Leaving client_side_stdio() would wait for the agent to
-        # close stdin (the SDK reads it in a thread that cannot be cancelled), so a gateway whose
+        # close stdin (the SDK reads it in a thread that cannot be cancelled), so a Toria process whose
         # server died would hang instead of failing closed. Exit here; 1 = a server failed.
         sys.stderr.flush()
         os._exit(1 if proxy.failed else 0)

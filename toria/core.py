@@ -1,5 +1,5 @@
 """
-core.py - the gateway: forwards messages between the agent and one or more
+core.py - Toria: forwards messages between the agent and one or more
 real MCP servers ("upstreams"), and lets each server's guard check the ones
 that matter.
 
@@ -14,11 +14,11 @@ Two modes, chosen on the command line (see proxy.py):
           as-is (initialize, pings, resources, prompts, notifications...).
 
   multi   python proxy.py --upstream notes="python notes.py" --upstream metrics="..."
-          Several upstreams in ONE process, so the gateway sees data moving
+          Several upstreams in ONE process, so Toria sees data moving
           between servers. Each tool is shown to the agent as "<server>__<tool>"
           (e.g. notes__read_note) and each call is routed by that prefix. The
           server names come from the command line, never from the servers.
-          The gateway answers initialize, ping and tools/list itself. Other
+          Toria answers initialize, ping and tools/list itself. Other
           requests (resources, prompts, sampling...) are refused with an error:
           merging them across servers is out of scope for the PoC.
 
@@ -31,16 +31,16 @@ In both modes three kinds of message are intercepted:
      its request we remember each request's method by its JSON-RPC id. Tool
      descriptions and the results the agent receives are also handed to layer 4,
      which remembers them to spot data moving to another server.
-  3. notifications/tools/list_changed (server -> agent): forwarded, and the
-     gateway also fetches the tool list itself, so a change is checked even if
+  3. notifications/tools/list_changed (server -> agent): forwarded, and
+     Toria also fetches the tool list itself, so a change is checked even if
      the agent never re-lists.
 
-The gateway also lists a server's tools itself before the first call to it if
+Toria also lists a server's tools itself before the first call to it if
 the agent has not listed them yet (some clients cache the list across restarts).
-Requests the gateway sends on its own get ids like "gateway-1", and their
+Requests Toria sends on its own get ids like "toria-1", and their
 responses are consumed here, never shown to the agent.
 
-Fail closed: if the agent or ANY upstream disconnects, the whole gateway stops.
+Fail closed: if the agent or ANY upstream disconnects, all of Toria stops.
 """
 
 import sys
@@ -58,7 +58,7 @@ SEP = "__"  # "<server>__<tool>"; proxy.py forbids "__" in server names so the s
 
 
 class Upstream:
-    """One real MCP server behind the gateway, with its own guard (layers 1-3)."""
+    """One real MCP server behind Toria, with its own guard (layers 1-3)."""
 
     def __init__(self, name: str, channel: Channel, guard: Guard, outbound: Outbound):
         self.name = name
@@ -67,7 +67,7 @@ class Upstream:
         self.outbound = outbound  # layer 4, shared by every upstream
         # JSON-RPC id -> (method, params, detections-before-forwarding)
         self.pending: dict[Any, tuple[str, dict, list]] = {}
-        # Gateway-originated requests waiting for an answer: id -> (event, slot)
+        # Toria's own requests waiting for an answer: id -> (event, slot)
         self.internal: dict[str, tuple[anyio.Event, dict]] = {}
         self._next_id = 0
         self.tools_checked = False  # has a tools/list been checked this session?
@@ -75,7 +75,7 @@ class Upstream:
     async def request(self, method: str, params: dict[str, Any]) -> dict[str, Any] | None:
         """Send a request of our own and wait (max 30 s) for the reply."""
         self._next_id += 1
-        rid = f"gateway-{self._next_id}"
+        rid = f"toria-{self._next_id}"
         event, slot = anyio.Event(), {}
         self.internal[rid] = (event, slot)
         await self.channel.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
@@ -90,7 +90,7 @@ class Upstream:
             params = {"cursor": cursor} if cursor else {}
             reply = await self.request("tools/list", params)
             if not reply or "result" not in reply:
-                print(f"[gateway] could not list tools of '{self.name}' ({why}): {reply}", file=sys.stderr)
+                print(f"[toria] could not list tools of '{self.name}' ({why}): {reply}", file=sys.stderr)
                 return visible
             visible += self.guard.on_tools_list(reply["result"], params, source=f"proxy, {why}")["tools"]
             cursor = reply["result"].get("nextCursor")
@@ -137,7 +137,7 @@ class Proxy:
                     only.pending[rid] = (method, params, [])
                 await only.channel.send(msg)
             else:
-                await self._gateway_handles(msg, method, rid, params)
+                await self._handle_here(msg, method, rid, params)
         self.tg.cancel_scope.cancel()  # agent disconnected: shut everything down
 
     def _route(self, name: str) -> tuple[Upstream | None, str]:
@@ -151,7 +151,7 @@ class Proxy:
         name = params.get("name", "?")
         upstream, tool = self._route(name)
         if upstream is None:
-            print(f"[gateway] call to unknown tool {name!r} refused", file=sys.stderr)
+            print(f"[toria] call to unknown tool {name!r} refused", file=sys.stderr)
             await self._reply(rid, error=f"unknown tool {name!r}", code=-32602)
             return
         if not upstream.tools_checked:
@@ -167,7 +167,7 @@ class Proxy:
         upstream.pending[rid] = ("tools/call", params, detections)
         await upstream.channel.send({**msg, "params": params})
 
-    async def _gateway_handles(self, msg: dict[str, Any], method: str | None, rid: Any,
+    async def _handle_here(self, msg: dict[str, Any], method: str | None, rid: Any,
                                params: dict[str, Any]) -> None:
         """Multi mode: everything from the agent except tools/call."""
         if method is None:
@@ -187,9 +187,9 @@ class Proxy:
                     tools.append({**tool, "name": f"{upstream.name}{SEP}{tool['name']}"})
             await self._reply(rid, {"tools": tools})  # every page of every server, in one page
         else:
-            print(f"[gateway] '{method}' is not supported with several upstreams; refused",
+            print(f"[toria] '{method}' is not supported with several upstreams; refused",
                   file=sys.stderr)
-            await self._reply(rid, error=f"{method} is not supported by the gateway "
+            await self._reply(rid, error=f"{method} is not supported by Toria "
                                          "when it fronts several servers")
 
     async def _initialize(self, rid: Any, params: dict[str, Any]) -> None:
@@ -207,7 +207,7 @@ class Proxy:
         await self._reply(rid, {
             "protocolVersion": versions[0] or params.get("protocolVersion"),
             "capabilities": {"tools": {"listChanged": True}},
-            "serverInfo": {"name": "mcp-gateway", "version": __version__},
+            "serverInfo": {"name": "toria", "version": __version__},
         })
 
     # -- servers -> agent ---------------------------------------------------------------
@@ -216,7 +216,7 @@ class Proxy:
         while (msg := await upstream.channel.receive()) is not None:
             method, rid = msg.get("method"), msg.get("id")
 
-            # A response to a request the gateway itself sent: keep it, don't forward.
+            # A response to a request Toria itself sent: keep it, don't forward.
             if method is None and rid in upstream.internal:
                 event, slot = upstream.internal.pop(rid)
                 slot["reply"] = msg
@@ -247,10 +247,10 @@ class Proxy:
             # A request from a server to the agent (sampling, roots, elicitation...).
             # With several servers their ids could clash, so the PoC refuses them.
             elif self.prefixed and method is not None and rid is not None:
-                print(f"[gateway] '{upstream.name}' sent '{method}'; not supported with several "
+                print(f"[toria] '{upstream.name}' sent '{method}'; not supported with several "
                       "upstreams, refused", file=sys.stderr)
                 await upstream.channel.send({"jsonrpc": "2.0", "id": rid, "error": {
-                    "code": -32601, "message": f"{method} is not supported by the gateway"}})
+                    "code": -32601, "message": f"{method} is not supported by Toria"}})
                 continue
 
             await self.client.send(msg)
@@ -258,8 +258,8 @@ class Proxy:
 
     def _fail(self, upstream: Upstream, why: str) -> None:
         """A server died or would not start: log it, then stop everything (fail closed)."""
-        message = f"upstream '{upstream.name}' {why}; gateway stopped (fail closed)"
-        print(f"[gateway] {message}", file=sys.stderr)
-        upstream.guard.audit.write(AuditEvent(upstream.name, "gateway/stopped", None, None, message, [], "block"))
+        message = f"upstream '{upstream.name}' {why}; Toria stopped (fail closed)"
+        print(f"[toria] {message}", file=sys.stderr)
+        upstream.guard.audit.write(AuditEvent(upstream.name, "toria/stopped", None, None, message, [], "block"))
         self.failed = True
         self.tg.cancel_scope.cancel()

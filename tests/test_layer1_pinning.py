@@ -22,7 +22,7 @@ import pytest
 
 from conftest import PY, SERVERS, alerts, audit, is_error, proxied, stderr_of, text_of
 
-from gateway.pinning import explain_change, fingerprint
+from toria.pinning import explain_change, fingerprint
 
 CLEAN_ADD = {
     "name": "add",
@@ -85,7 +85,7 @@ def test_block_policy_hides_changed_tool_and_refuses_calls(rugpull, tmp_path):
 
     visible, result = asyncio.run(run())
     assert visible == []  # the poisoned description never reaches the agent
-    assert is_error(result) and "[gateway] Blocked" in text_of(result)
+    assert is_error(result) and "[toria] Blocked" in text_of(result)
     blocked_calls = [e for e in audit(tmp_path) if e["event"] == "tools/call" and e["action"] == "block"]
     assert len(blocked_calls) == 1 and blocked_calls[0]["result_summary"] == "not forwarded to server"
 

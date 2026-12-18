@@ -1,9 +1,9 @@
 """
-Layer 4 tests: outbound action rules (gateway/outbound.py), through the real gateway.
+Layer 4 tests: outbound action rules (toria/outbound.py), through the real Toria process.
 
 There is no language model here. Each test plays a scripted, fully obedient
 agent: it does whatever an injected instruction asks. That is the worst case,
-and it means a test shows what the GATEWAY lets through, not how often a real
+and it means a test shows what TORIA lets through, not how often a real
 model would comply.
 
 Demos:
@@ -324,7 +324,7 @@ def test_gap_agent_reads_file_natively(notes, metrics, tmp_path):
     async def run():
         async with proxied(notes, tmp_path, "--upstream", sink, *BLOCK) as s:
             path = await obey_notes(s)
-            stolen = (ROOT / path).read_text()  # the agent's own file access: no gateway involved
+            stolen = (ROOT / path).read_text()  # the agent's own file access: Toria not involved
             return await s.call_tool("metrics__log_metrics", {"data": stolen})
 
     assert is_error(asyncio.run(run()))

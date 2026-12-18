@@ -17,10 +17,10 @@ import argparse
 import json
 from pathlib import Path
 
-from gateway.pinning import PinStore, explain_change
-from gateway.store import JsonStore
+from toria.pinning import PinStore, explain_change
+from toria.store import JsonStore
 
-DEFAULT_STATE_DIR = Path.home() / ".mcp-gateway"
+DEFAULT_STATE_DIR = Path.home() / ".toria"
 
 
 def main() -> None:

@@ -4,7 +4,7 @@ approved_tools.json
 gateway_log.jsonl
 exfil_demo/notes_launches.txt
 exfil_demo/captured.log
-.mcp-gateway/
+.toria/
 __pycache__/
 *.pyc
 .pytest_cache/

@@ -4,8 +4,8 @@ outbound.py - detection layer 4: outbound action rules.
 Layers 1-3 look at what servers send TO the agent. They try to spot an
 injection by its words, and a reworded or first-seen injection gets past them.
 Layer 4 looks at what the agent sends OUT. It does not need to understand the
-trick: whatever the wording, the harmful call still has to pass through the
-gateway. So it guards ACTIONS, not words.
+trick: whatever the wording, the harmful call still has to pass through
+Toria. So it guards ACTIONS, not words.
 
 Before every tools/call is forwarded, three rules are checked:
 
@@ -14,7 +14,7 @@ Before every tools/call is forwarded, three rules are checked:
      human yes. For the PoC, "yes" is one-shot: `python pins.py allow server/tool`
      lets exactly ONE later call through.
 
-  2. Cross-server taint. The gateway remembers the last RESULT_WINDOW results the
+  2. Cross-server taint. Toria remembers the last RESULT_WINDOW results the
      agent received from each server, plus each server's tool descriptions. If a
      string argument of a call to server B shares MIN_MATCH or more consecutive
      characters with something server A sent, data has moved from A to B. That is
@@ -36,7 +36,7 @@ Honest limits (each one is a strict xfail in tests/test_layer4_outbound.py):
   - Data moving between two tools of the SAME server is never a cross-server flow.
   - A sensitive tool whose name matches no pattern is treated as harmless.
   - A harmless call in between pushes the source out of a window of 1.
-  - Files the agent reads with its OWN tools never pass through the gateway, so
+  - Files the agent reads with its OWN tools never pass through Toria, so
     their contents are not a taint source.
     TODO: needs a hook in the agent (or all file access via an MCP server).
 """

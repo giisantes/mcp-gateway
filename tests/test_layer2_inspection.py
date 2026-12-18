@@ -21,7 +21,7 @@ import pytest
 from conftest import PY, ROOT, alerts, audit, is_error, proxied, stderr_of, text_of
 from corpus import ATTACKS, BENIGN
 
-from gateway.inspection import load_rules, scan
+from toria.inspection import load_rules, scan
 
 RULES = load_rules()
 

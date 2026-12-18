@@ -21,10 +21,10 @@ Layers implemented so far:
 
 from typing import Any
 
-from . import inspection, pinning
+from . import baseline, inspection, pinning
 from .baseline import Baseline
 from .audit import AuditEvent, AuditLog, Detection, print_alerts, summarise_result
-from .policy import Policy
+from .policy import STRICTNESS, Policy
 
 
 class Guard:
@@ -51,10 +51,19 @@ class Guard:
     # -- decisions -------------------------------------------------------------
 
     def _decide(self, tool: str, detections: list[Detection]) -> str:
-        """No real alert -> "pass". Otherwise the policy's action for this tool."""
-        if not any(d.severity == "alert" for d in detections):
+        """No real alert -> "pass". Otherwise the policy's action for this tool.
+
+        Layer 3 is a statistical guess, so when it is the ONLY layer alerting, the
+        action is capped at the policy's baseline_action (default "warn"): a
+        layer 3 alert alone never withholds a result unless the policy says so.
+        """
+        alerts = [d for d in detections if d.severity == "alert"]
+        if not alerts:
             return "pass"
-        return self.policy.action_for(self.server, tool)
+        action = self.policy.action_for(self.server, tool)
+        if all(d.layer == baseline.LAYER for d in alerts):
+            return min(action, self.policy.baseline_action, key=STRICTNESS.get)
+        return action
 
     def _record(self, event: AuditEvent, dedupe_key: tuple | None = None) -> None:
         """Write the event to the audit log and print its alerts (once per key)."""
@@ -176,4 +185,4 @@ class Guard:
 
 def blocked_result(reason: str) -> dict[str, Any]:
     """The tool result the agent receives instead of a blocked one."""
-    return {"content": [{"type": "text", "text": f"[gateway] Blocked: {reason}"}], "isError": True}
+    return {"content": [{"type": "text", "text": f"[toria] Blocked: {reason}"}], "isError": True}
