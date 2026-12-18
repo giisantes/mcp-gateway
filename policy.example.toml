@@ -19,6 +19,11 @@ blocked_sequences = ["weather -> smart_home"]
 # "Right after" = within this many of the most recent tool results.
 sequence_window   = 1
 
+# -- layer 3: behavioural baseline (gateway/baseline.py) ----------------------------------
+# Layer 3 is a statistical guess, so on its own it only warns, whatever the action above.
+# "block" lets it withhold results; "log" silences it. Default "warn".
+baseline_action   = "warn"
+
 [tools]
 # "server/tool" patterns with shell-style wildcards. The first match wins.
 # The sensitive-tool patterns are pinned to block, so they stay blocked even

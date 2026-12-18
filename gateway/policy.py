@@ -29,6 +29,12 @@ Layer 4 (outbound action rules, see outbound.py) reads four more top-level keys:
                         no call to the second server right after a result from the first
     sequence_window   = 1
                         "right after" = within this many of the most recent results
+
+Layer 3 (behavioural baseline) is a statistical guess, so it gets its own cap:
+
+    baseline_action   = "warn"
+                        the strictest action a layer 3 alert ON ITS OWN can cause.
+                        Default "warn". Set "block" to let layer 3 withhold results.
 """
 
 import fnmatch
@@ -47,8 +53,10 @@ DEFAULT_SENSITIVE = ["*/unlock_*", "*/send_*", "*/delete_*", "*/transfer_*"]
 class Policy:
     def __init__(self, default_action: str = "block", rules: dict[str, str] | None = None,
                  sensitive_tools: list[str] | None = None, allowed_flows: list[str] | None = None,
-                 blocked_sequences: list[str] | None = None, sequence_window: int = 1):
+                 blocked_sequences: list[str] | None = None, sequence_window: int = 1,
+                 baseline_action: str = "warn"):
         self.default_action = _check(default_action)
+        self.baseline_action = _check(baseline_action)  # cap for layer 3 alone
         # Keep the file's order: the first matching pattern wins.
         self.rules = [(pattern, _check(action)) for pattern, action in (rules or {}).items()]
         # Layer 4.
@@ -74,7 +82,8 @@ class Policy:
                 data = tomllib.load(f)
         return cls(cli_action or data.get("default_action", "block"), data.get("tools", {}),
                    data.get("sensitive_tools"), data.get("allowed_flows"),
-                   data.get("blocked_sequences"), data.get("sequence_window", 1))
+                   data.get("blocked_sequences"), data.get("sequence_window", 1),
+                   data.get("baseline_action", "warn"))
 
     def action_for(self, server: str, tool: str) -> str:
         """The action to take when something suspicious happens on server/tool."""

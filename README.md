@@ -18,7 +18,7 @@ Local-only security research. No real credentials, no external servers, no netwo
 
 ## Run the gateway
 
-`proxy.py` sits between the AI agent and its MCP servers and talks MCP over stdio on both sides. It **blocks** by default. Add `--action warn` (or `log`) for an observe-only run. That flag beats the policy file's `default_action`, but not its `[tools]` rules, so `policy.example.toml` keeps unlock/send/delete/transfer tools blocked even then.
+`proxy.py` sits between the AI agent and its MCP servers and talks MCP over stdio on both sides. It **blocks** by default, except that layer 3 (the statistical baseline) only warns unless the policy sets `baseline_action = "block"`. Add `--action warn` (or `log`) for an observe-only run. That flag beats the policy file's `default_action`, but not its `[tools]` rules, so `policy.example.toml` keeps unlock/send/delete/transfer tools blocked even then.
 
 ```bash
 # one server: the agent sees its tools unchanged

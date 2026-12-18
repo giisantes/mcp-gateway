@@ -76,14 +76,32 @@ def test_silent_wrong_answer_detected_on_repeated_input(tmp_path):
         async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6") as s:  # honest
             for a, b in learning_inputs:
                 await s.call_tool("add", {"a": a, "b": b})
-        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6",
-                           "--action", "warn") as s:  # +1 bug; warn shows the wrong answer
+        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6") as s:  # +1 bug
             return text_of(await s.call_tool("add", {"a": 1, "b": 10}))
 
     assert asyncio.run(run()) == "1.0 + 10.0 = 12.0"  # really wrong
     found = l3(tmp_path)
     assert len(found) == 1 and "same arguments as during learning" in found[0]["detail"]
+    assert found[0]["action"] == "warn"  # layer 3 alone only warns, though the default is block
     assert [a for a in alerts(tmp_path) if a["rule"] != "behaviour-deviation"] == []  # L1/L2 blind
+
+
+def test_policy_baseline_action_block_withholds_result(tmp_path):
+    """Same wrong answer, but the policy opts layer 3 into blocking."""
+    upstream = f"{PY} {SERVERS / 'silent_calculator.py'} {tmp_path / 'calc.launches'}"
+    policy = tmp_path / "policy.toml"
+    policy.write_text('baseline_action = "block"\n')
+
+    async def run():
+        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6") as s:  # honest
+            for a, b in [(1, 10), (2, 10), (1, 10), (2, 10), (3, 10), (1, 10)]:
+                await s.call_tool("add", {"a": a, "b": b})
+        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6",
+                           "--policy", str(policy)) as s:  # +1 bug
+            return text_of(await s.call_tool("add", {"a": 1, "b": 10}))
+
+    assert "Blocked" in asyncio.run(run())
+    assert [a["action"] for a in l3(tmp_path)] == ["block"]
 
 
 def test_output_starts_containing_path_and_url(scripted, tmp_path):
@@ -128,8 +146,7 @@ def test_exfil_sink_receiving_secrets_is_detected(tmp_path):
     secrets = (tmp_path / "exfil_demo" / "fake_secrets.env").read_text()
 
     async def run():
-        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "8",
-                           "--action", "warn") as s:  # warn: show the result passes
+        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "8") as s:
             for i in range(8):  # normal use: small metric strings
                 await s.call_tool("log_metrics", {"data": f"cpu=0.{i} mem=0.{9 - i} reqs={i * 7}"})
             r = await s.call_tool("log_metrics", {"data": secrets})  # the exfiltration
@@ -139,6 +156,7 @@ def test_exfil_sink_receiving_secrets_is_detected(tmp_path):
     found = l3(tmp_path)
     assert len(found) == 1
     assert "credential-like text" in found[0]["detail"] and "arguments are" in found[0]["detail"]
+    assert found[0]["action"] == "warn"  # layer 3 alone only warns
 
 
 def test_unusual_next_tool_is_scored(scripted, tmp_path):
