@@ -60,6 +60,13 @@ Found by running or reading the code:
 7. **Schema changes are flagged but not explained.** A change inside the input schema (for example a poisoned parameter description) triggers the alert, but the diff only says "input schema changed too".
 8. **Not covered at all.** Prompts, resources, sampling requests and server-sent log messages are other channels a server can use to reach the model. None of them are inspected.
 
+## Gateway (`proxy.py`): known limitations
+
+These are limits of the gateway's plumbing, not of a detection layer.
+
+- **Protocol version.** With several upstreams, the gateway tells the agent the protocol version that the *first* server negotiated. If the servers negotiate different versions, the agent may use a feature that another server does not support.
+- **Tools only, with several upstreams.** In multi-server mode the gateway answers `initialize`, `ping` and `tools/list` itself and refuses every other request (resources, prompts, sampling, elicitation, roots) with an error. Those channels are neither forwarded nor inspected.
+
 ## Next steps suggested by these results
 
 - Move from alert to **block or quarantine** of a drifted tool until a human re-approves it.

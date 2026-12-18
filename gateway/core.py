@@ -46,6 +46,7 @@ from typing import Any
 import anyio
 
 from . import __version__
+from .audit import AuditEvent
 from .guard import Guard
 from .transport import Channel
 
@@ -189,10 +190,7 @@ class Proxy:
         for upstream in self.upstreams.values():
             reply = await upstream.request("initialize", params)
             if not reply or "result" not in reply:
-                print(f"[gateway] '{upstream.name}' failed to initialize: {reply}; "
-                      "shutting down (fail closed)", file=sys.stderr)
-                self.failed = True
-                self.tg.cancel_scope.cancel()
+                self._fail(upstream, f"failed to initialize: {reply}")
                 return
             await upstream.channel.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
             versions.append(reply["result"].get("protocolVersion"))
@@ -244,7 +242,12 @@ class Proxy:
                 continue
 
             await self.client.send(msg)
-        print(f"[gateway] upstream '{upstream.name}' closed the connection; "
-              "shutting the gateway down (fail closed)", file=sys.stderr)
+        self._fail(upstream, "closed the connection")
+
+    def _fail(self, upstream: Upstream, why: str) -> None:
+        """A server died or would not start: log it, then stop everything (fail closed)."""
+        message = f"upstream '{upstream.name}' {why}; gateway stopped (fail closed)"
+        print(f"[gateway] {message}", file=sys.stderr)
+        upstream.guard.audit.write(AuditEvent(upstream.name, "gateway/stopped", None, None, message, [], "block"))
         self.failed = True
         self.tg.cancel_scope.cancel()

@@ -131,4 +131,7 @@ def test_gateway_fails_closed_when_one_upstream_dies(tmp_path):
         proc.stdin.close()
     err = proc.stderr.read().decode()
     assert proc.returncode == 1
+    # The gateway exits with os._exit; the audit entry must still be on disk.
+    stopped = [e for e in audit(tmp_path) if e["event"] == "gateway/stopped"]
+    assert [(e["server"], e["action"]) for e in stopped] == [("dead", "block")]
     assert "upstream 'dead' closed the connection" in err and "fail closed" in err
