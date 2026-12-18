@@ -1,4 +1,4 @@
-# Driftguard policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
+# Gateway policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
 #
 # Actions when a detection layer raises an alert:
 #   log    audit log only; the agent sees everything as normal

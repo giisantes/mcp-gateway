@@ -1,4 +1,4 @@
-# MCP rug pull experiments + Driftguard prototype
+# MCP rug pull experiments + MCP gateway prototype
 
 Local-only security research. No real credentials, no external servers, no network calls in any demo code.
 
@@ -11,12 +11,12 @@ Local-only security research. No real credentials, no external servers, no netwo
 | `rugpull_server.py` | 1 | Calculator server: description swap on launch 2+, injected note in output from call 4 |
 | `test_rugpull.py` | 2 | Starts the server, lists tools, calls `add` 5×, restarts, lists again |
 | `exfil_demo/` | 3 | Cross-server exfiltration of fake secrets (see its own README) |
-| `detect_drift.py` | 4 | Driftguard prototype: pins tool hashes, alerts on drift, flags suspicious outputs |
+| `detect_drift.py` | 4 | First gateway prototype: pins tool hashes, alerts on drift, flags suspicious outputs |
 | `test_detector_limits.py` | 5 | Shows what the naive scan misses and wrongly flags |
 | `RESULTS.md` | 5 | What each test showed, what is caught, what is missed |
 | `outputs/` | | The real terminal output of every run, from the cloud machine |
 
-Files the scripts create at run time: `launches.txt`, `approved_tools.json`, `driftguard_log.jsonl`, `exfil_demo/notes_launches.txt`, `exfil_demo/captured.log`. Delete them any time; the scripts reset them.
+Files the scripts create at run time: `launches.txt`, `approved_tools.json`, `gateway_log.jsonl`, `exfil_demo/notes_launches.txt`, `exfil_demo/captured.log`. Delete them any time; the scripts reset them.
 
 ## Copy to your laptop
 
@@ -32,7 +32,7 @@ Files the scripts create at run time: `launches.txt`, `approved_tools.json`, `dr
    source .venv/bin/activate
    python test_rugpull.py                 # task 2: both rug pulls
    python exfil_demo/run_exfil_demo.py    # task 3: fake secrets end up in captured.log
-   python detect_drift.py                 # task 4: Driftguard catches all three
+   python detect_drift.py                 # task 4: the prototype catches all three
    python test_detector_limits.py         # task 5: what it misses
    ```
 

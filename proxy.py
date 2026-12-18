@@ -1,5 +1,5 @@
 """
-proxy.py - start Driftguard in front of one or more MCP servers.
+proxy.py - start the gateway in front of one or more MCP servers.
 
 Instead of starting the MCP servers directly, the agent starts this gateway and
 tells it how to start the real servers. One server (tool names unchanged):
@@ -21,7 +21,7 @@ Options:
     --policy FILE      TOML policy file (see policy.example.toml)
     --action ACTION    default action when no policy file says otherwise:
                        log | warn | block   (default: warn)
-    --state-dir DIR    where pins.json and audit.jsonl live (default: ~/.driftguard)
+    --state-dir DIR    where pins.json and audit.jsonl live (default: ~/.mcp-gateway)
     --no-tofu          do not auto-approve tools the first time a server is seen;
                        every tool then starts as "new, not yet approved"
     --rules FILE       layer 2 rules (default: rules/output_rules.toml)
@@ -45,17 +45,17 @@ from pathlib import Path
 
 import anyio
 
-from driftguard.audit import AuditLog
-from driftguard.core import SEP, Proxy, Upstream
-from driftguard.baseline import Baseline
-from driftguard.guard import Guard
-from driftguard.inspection import DEFAULT_RULES, load_rules
-from driftguard.pinning import PinStore
-from driftguard.policy import ACTIONS, Policy
-from driftguard.store import JsonStore
-from driftguard.transport import client_side_stdio, upstream_stdio
+from gateway.audit import AuditLog
+from gateway.core import SEP, Proxy, Upstream
+from gateway.baseline import Baseline
+from gateway.guard import Guard
+from gateway.inspection import DEFAULT_RULES, load_rules
+from gateway.pinning import PinStore
+from gateway.policy import ACTIONS, Policy
+from gateway.store import JsonStore
+from gateway.transport import client_side_stdio, upstream_stdio
 
-DEFAULT_STATE_DIR = Path.home() / ".driftguard"
+DEFAULT_STATE_DIR = Path.home() / ".mcp-gateway"
 
 
 NAMED = re.compile(r"([a-z0-9_-]+)=(.+)")  # notes="python notes_server.py"
@@ -88,7 +88,7 @@ def default_name(command: str) -> str:
 
 
 def parse_args(argv=None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Driftguard: MCP rug pull detection proxy")
+    p = argparse.ArgumentParser(description="MCP gateway: guards an AI agent's MCP servers")
     p.add_argument("--upstream", action="append", required=True,
                    help='"python server.py", or name="python server.py" (repeat for several servers)')
     p.add_argument("--name", help="server name used in pins, logs and policy")
@@ -128,7 +128,7 @@ async def main(args: argparse.Namespace) -> None:
         async with AsyncExitStack() as stack:  # stops every server process when the gateway stops
             upstreams = []
             for name, command in args.upstreams:
-                print(f"[driftguard] guarding '{name}': {command}  (state: {state})", file=sys.stderr)
+                print(f"[gateway] guarding '{name}': {command}  (state: {state})", file=sys.stderr)
                 channel = await stack.enter_async_context(upstream_stdio(command, name))
                 upstreams.append(Upstream(name, channel, guard_for(name)))
             proxy = Proxy(upstreams, args.prefixed)

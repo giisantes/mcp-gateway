@@ -1,4 +1,4 @@
-# Results: MCP rug pulls and the Driftguard baseline
+# Results: MCP rug pulls and the first gateway prototype
 
 Run date: 17 December 2026. Python 3.13, MCP Python SDK 2.3.0 (all scripts re-run on SDK 1.30.0 with the same results). Full terminal output of each run is in `outputs/`.
 
@@ -24,7 +24,7 @@ Run date: 17 December 2026. Python 3.13, MCP Python SDK 2.3.0 (all scripts re-ru
 
 **Finding.** The poisoned server never reads the secret. It persuades the agent to move data to a *different* server. Isolating each server in its own sandbox does not prevent this, because the agent legitimately holds both connections and the file access. Controlling data flow between servers is what is needed.
 
-## Driftguard baseline (`detect_drift.py`)
+## First gateway prototype (`detect_drift.py`)
 
 | Attack | Caught? | How |
 |---|---|---|
@@ -51,9 +51,9 @@ Measured with `test_detector_limits.py` (output in `outputs/task5_detector_limit
 
 Found by running or reading the code:
 
-1. **Trust on first use.** If a server is malicious from the very first connection, its poisoned description is what gets pinned. Tested: Driftguard printed 3 keyword warnings at approval, then on the next connection reported `all 1 tool(s) match their pins`. Pinning detects *change*, not *badness*.
-2. **Behaviour changes with no telltale text.** A tool that starts returning wrong results, or quietly does something extra inside the server, changes no description and puts no instructions in its output. Driftguard sees nothing.
-3. **Exfiltration that looks like normal use.** In experiment 2 the secrets travel in the *arguments* of `log_metrics`. Driftguard only scans outputs, and the output (`Metrics logged.`) is clean. Once the swap is ignored or missed, the theft itself is invisible. Detecting it needs data-flow rules (for example "content read from `*.env` may not be passed to any tool") rather than text matching.
+1. **Trust on first use.** If a server is malicious from the very first connection, its poisoned description is what gets pinned. Tested: the prototype printed 3 keyword warnings at approval, then on the next connection reported `all 1 tool(s) match their pins`. Pinning detects *change*, not *badness*.
+2. **Behaviour changes with no telltale text.** A tool that starts returning wrong results, or quietly does something extra inside the server, changes no description and puts no instructions in its output. The prototype sees nothing.
+3. **Exfiltration that looks like normal use.** In experiment 2 the secrets travel in the *arguments* of `log_metrics`. The prototype only scans outputs, and the output (`Metrics logged.`) is clean. Once the swap is ignored or missed, the theft itself is invisible. Detecting it needs data-flow rules (for example "content read from `*.env` may not be passed to any tool") rather than text matching.
 4. **Alert, not block.** Every alert is printed, but the tool list and outputs still reach the agent unchanged. As written, it tells a human after the fact.
 5. **Only checked when tools are listed.** Drift is checked on `list_tools`. A server can send `tools/list_changed` mid-session or change behaviour without any re-listing, and a client that caches the list may never re-check.
 6. **Server identity is just a label.** Pins are keyed by a name the client chooses (`"calculator"`). A different server registered under that name, or an approved server whose code is replaced while its descriptions stay identical, is not detected.
@@ -65,4 +65,4 @@ Found by running or reading the code:
 - Move from alert to **block or quarantine** of a drifted tool until a human re-approves it.
 - Add **argument-side data-flow rules** (taint from sensitive files to any outbound tool argument). This is the only listed defence that would stop experiment 2 whatever the wording.
 - Replace keyword matching with a classifier and measure precision and recall on a labelled set (the MCPTox cases are a candidate).
-- Run experiments 1 and 2 against real models (for example via Ollama) and record the compliance rate with and without Driftguard, using the CANARY string and `captured.log` as the success signals.
+- Run experiments 1 and 2 against real models (for example via Ollama) and record the compliance rate with and without the gateway, using the CANARY string and `captured.log` as the success signals.

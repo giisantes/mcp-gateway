@@ -46,7 +46,7 @@ class Channel:
             # The SDK passes unparseable lines through as Exception objects.
             # We cannot forward garbage, so we report it and keep reading.
             if isinstance(item, Exception):
-                print(f"[driftguard] unreadable message from {self.name}: {item}", file=sys.stderr)
+                print(f"[gateway] unreadable message from {self.name}: {item}", file=sys.stderr)
                 continue
             return to_dict(item)
 

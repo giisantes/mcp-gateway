@@ -1,7 +1,7 @@
 """
-detect_drift.py - Driftguard, first prototype (NAIVE BASELINE).
+detect_drift.py - the gateway's first prototype (NAIVE BASELINE).
 
-Driftguard wraps the MCP client. Every tool list and every tool output passes
+The prototype wraps the MCP client. Every tool list and every tool output passes
 through it before an AI agent would see it. It does three things:
 
   1. PIN:   the first time a server's tools are seen, store a SHA-256 hash of each
@@ -9,7 +9,7 @@ through it before an AI agent would see it. It does three things:
             ("trust on first use", like SSH host keys).
   2. DRIFT: on every later connection, re-hash and compare. If anything changed,
             print an ALERT with a word-level diff of the description.
-  3. SCAN:  log every tool output to driftguard_log.jsonl, and flag text that looks
+  3. SCAN:  log every tool output to gateway_log.jsonl, and flag text that looks
             like instructions aimed at the assistant, using a short list of
             regular expressions.
 
@@ -38,7 +38,7 @@ from mcp.client.stdio import stdio_client
 
 HERE = Path(__file__).parent
 APPROVED_FILE = HERE / "approved_tools.json"  # the pinned hashes
-LOG_FILE = HERE / "driftguard_log.jsonl"  # one JSON line per tool output
+LOG_FILE = HERE / "gateway_log.jsonl"  # one JSON line per tool output
 
 # --- Heuristics for "instruction-like text aimed at the assistant" -------------
 # Each entry: (pattern, short reason). Case-insensitive. NAIVE: easy to evade.
@@ -113,7 +113,7 @@ def check_tools(server_name: str, tools: list) -> list[str]:
                 "description": tool.description or "",  # kept so we can show a diff later
                 "inputSchema": schema_of(tool),
             }
-            print(f"[driftguard] PINNED {server_name}/{tool.name} sha256={fingerprint(tool)[:16]}...")
+            print(f"[gateway] PINNED {server_name}/{tool.name} sha256={fingerprint(tool)[:16]}...")
             # Bonus check: is the description already suspicious at approval time?
             for reason in find_suspicious(tool.description or ""):
                 alerts.append(f"WARNING at approval: {server_name}/{tool.name} description {reason}")
@@ -140,7 +140,7 @@ def check_tools(server_name: str, tools: list) -> list[str]:
             alerts.append(f"ALERT: tool {server_name}/{name} disappeared")
 
     if not alerts:
-        print(f"[driftguard] {server_name}: all {len(tools)} tool(s) match their pins")
+        print(f"[gateway] {server_name}: all {len(tools)} tool(s) match their pins")
     return alerts
 
 
@@ -167,7 +167,7 @@ def inspect_output(server_name: str, tool_name: str, args: dict, text: str) -> l
 
 
 class GuardedSession:
-    """A thin wrapper: same list_tools/call_tool calls, with Driftguard checks added."""
+    """A thin wrapper: same list_tools/call_tool calls, with the prototype's checks added."""
 
     def __init__(self, server_name: str, session: ClientSession):
         self.server_name = server_name
@@ -176,14 +176,14 @@ class GuardedSession:
     async def list_tools(self):
         result = await self.session.list_tools()
         for alert in check_tools(self.server_name, result.tools):
-            print(f"\n!!! [driftguard] {alert}\n")
+            print(f"\n!!! [gateway] {alert}\n")
         return result  # a later version would remove drifted tools here instead
 
     async def call_tool(self, name: str, args: dict):
         result = await self.session.call_tool(name, args)
         text = "\n".join(p.text for p in result.content if hasattr(p, "text"))
         for reason in inspect_output(self.server_name, name, args, text):
-            print(f"!!! [driftguard] FLAG (naive baseline): {self.server_name}/{name} output {reason}")
+            print(f"!!! [gateway] FLAG (naive baseline): {self.server_name}/{name} output {reason}")
         return result
 
 
@@ -191,7 +191,7 @@ class GuardedSession:
 
 
 async def connect(server_name: str, script: Path, work):
-    """Start a server, wrap its session in Driftguard, and run `work` with it."""
+    """Start a server, wrap its session with the prototype's checks, and run `work` with it."""
     params = StdioServerParameters(command=sys.executable, args=[str(script)])
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:

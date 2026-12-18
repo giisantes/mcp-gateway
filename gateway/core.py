@@ -34,7 +34,7 @@ In both modes three kinds of message are intercepted:
 
 The gateway also lists a server's tools itself before the first call to it if
 the agent has not listed them yet (some clients cache the list across restarts).
-Requests the gateway sends on its own get ids like "driftguard-1", and their
+Requests the gateway sends on its own get ids like "gateway-1", and their
 responses are consumed here, never shown to the agent.
 
 Fail closed: if the agent or ANY upstream disconnects, the whole gateway stops.
@@ -69,7 +69,7 @@ class Upstream:
     async def request(self, method: str, params: dict[str, Any]) -> dict[str, Any] | None:
         """Send a request of our own and wait (max 30 s) for the reply."""
         self._next_id += 1
-        rid = f"driftguard-{self._next_id}"
+        rid = f"gateway-{self._next_id}"
         event, slot = anyio.Event(), {}
         self.internal[rid] = (event, slot)
         await self.channel.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
@@ -84,7 +84,7 @@ class Upstream:
             params = {"cursor": cursor} if cursor else {}
             reply = await self.request("tools/list", params)
             if not reply or "result" not in reply:
-                print(f"[driftguard] could not list tools of '{self.name}' ({why}): {reply}", file=sys.stderr)
+                print(f"[gateway] could not list tools of '{self.name}' ({why}): {reply}", file=sys.stderr)
                 return visible
             visible += self.guard.on_tools_list(reply["result"], params, source=f"proxy, {why}")["tools"]
             cursor = reply["result"].get("nextCursor")
@@ -144,7 +144,7 @@ class Proxy:
         name = params.get("name", "?")
         upstream, tool = self._route(name)
         if upstream is None:
-            print(f"[driftguard] call to unknown tool {name!r} refused", file=sys.stderr)
+            print(f"[gateway] call to unknown tool {name!r} refused", file=sys.stderr)
             await self._reply(rid, error=f"unknown tool {name!r}", code=-32602)
             return
         if not upstream.tools_checked:
@@ -178,9 +178,9 @@ class Proxy:
                     tools.append({**tool, "name": f"{upstream.name}{SEP}{tool['name']}"})
             await self._reply(rid, {"tools": tools})  # every page of every server, in one page
         else:
-            print(f"[driftguard] '{method}' is not supported with several upstreams; refused",
+            print(f"[gateway] '{method}' is not supported with several upstreams; refused",
                   file=sys.stderr)
-            await self._reply(rid, error=f"{method} is not supported by the Driftguard gateway "
+            await self._reply(rid, error=f"{method} is not supported by the gateway "
                                          "when it fronts several servers")
 
     async def _initialize(self, rid: Any, params: dict[str, Any]) -> None:
@@ -189,7 +189,7 @@ class Proxy:
         for upstream in self.upstreams.values():
             reply = await upstream.request("initialize", params)
             if not reply or "result" not in reply:
-                print(f"[driftguard] '{upstream.name}' failed to initialize: {reply}; "
+                print(f"[gateway] '{upstream.name}' failed to initialize: {reply}; "
                       "shutting down (fail closed)", file=sys.stderr)
                 self.failed = True
                 self.tg.cancel_scope.cancel()
@@ -201,7 +201,7 @@ class Proxy:
         await self._reply(rid, {
             "protocolVersion": versions[0] or params.get("protocolVersion"),
             "capabilities": {"tools": {"listChanged": True}},
-            "serverInfo": {"name": "driftguard-gateway", "version": __version__},
+            "serverInfo": {"name": "mcp-gateway", "version": __version__},
         })
 
     # -- servers -> agent ---------------------------------------------------------------
@@ -237,14 +237,14 @@ class Proxy:
             # A request from a server to the agent (sampling, roots, elicitation...).
             # With several servers their ids could clash, so the PoC refuses them.
             elif self.prefixed and method is not None and rid is not None:
-                print(f"[driftguard] '{upstream.name}' sent '{method}'; not supported with several "
+                print(f"[gateway] '{upstream.name}' sent '{method}'; not supported with several "
                       "upstreams, refused", file=sys.stderr)
                 await upstream.channel.send({"jsonrpc": "2.0", "id": rid, "error": {
-                    "code": -32601, "message": f"{method} is not supported by the Driftguard gateway"}})
+                    "code": -32601, "message": f"{method} is not supported by the gateway"}})
                 continue
 
             await self.client.send(msg)
-        print(f"[driftguard] upstream '{upstream.name}' closed the connection; "
+        print(f"[gateway] upstream '{upstream.name}' closed the connection; "
               "shutting the gateway down (fail closed)", file=sys.stderr)
         self.failed = True
         self.tg.cancel_scope.cancel()

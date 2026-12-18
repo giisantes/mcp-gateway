@@ -15,10 +15,10 @@ import argparse
 import json
 from pathlib import Path
 
-from driftguard.pinning import PinStore, explain_change
-from driftguard.store import JsonStore
+from gateway.pinning import PinStore, explain_change
+from gateway.store import JsonStore
 
-DEFAULT_STATE_DIR = Path.home() / ".driftguard"
+DEFAULT_STATE_DIR = Path.home() / ".mcp-gateway"
 
 
 def main() -> None:
