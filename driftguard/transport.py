@@ -62,10 +62,11 @@ async def client_side_stdio() -> AsyncIterator[Channel]:
 
 
 @asynccontextmanager
-async def upstream_stdio(command: str) -> AsyncIterator[Channel]:
+async def upstream_stdio(command: str, name: str = "upstream") -> AsyncIterator[Channel]:
     """Start the real MCP server as a child process and talk to it over stdio.
 
     `command` is a shell-style string, e.g. "python rugpull_server.py".
+    `name` is the server's name, used in error messages.
     The child gets the proxy's full environment, so API keys and settings that
     the agent's config passes to the proxy still reach the real server.
     """
@@ -73,4 +74,4 @@ async def upstream_stdio(command: str) -> AsyncIterator[Channel]:
     params = StdioServerParameters(command=argv[0], args=argv[1:], env=dict(os.environ))
     # The real server's own stderr (its debug prints) goes to our stderr.
     async with stdio_client(params, errlog=sys.stderr) as (read_stream, write_stream):
-        yield Channel("upstream", read_stream, write_stream)
+        yield Channel(name, read_stream, write_stream)

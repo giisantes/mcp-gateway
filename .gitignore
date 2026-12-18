@@ -8,3 +8,6 @@ exfil_demo/captured.log
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Local virtualenv
+.venv/

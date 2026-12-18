@@ -1,8 +1,8 @@
 """
 store.py - a JSON file that several proxy processes can safely share.
 
-Each MCP server gets its own proxy process, but they can share one state
-directory. So every update takes a file lock, re-reads the file, applies the
+One gateway process can front several MCP servers, but several gateway
+processes (or pins.py) may still share one state directory. So every update takes a file lock, re-reads the file, applies the
 change, and swaps the new file in atomically. A crash halfway through can
 never leave a half-written file behind.
 """
