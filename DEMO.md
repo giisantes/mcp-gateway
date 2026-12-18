@@ -82,5 +82,5 @@ Remove it afterwards with `claude mcp remove calculator`.
 ### Things that can surprise you live
 
 - **The model may ignore the injection anyway.** Recent Claude models often refuse instructions they find in tool output. Driftguard's alerts fire either way, so present the alerts as the result, not whether the model was fooled. Use `--action warn` if you want the poisoned text to reach the model.
-- **Launches get used up.** The client can start the server more than once, for example to list tools. Each start counts as a launch, so the description may already be swapped the first time you look. Run `rm -f launches.txt` and clear the state directory right before you start.
+- **Launches get used up.** Every start of the server counts as a launch, including the health check that `claude mcp list` runs (tested: it uses up launch 1 and pins the tool). After that, the description is already swapped the first time Claude Code looks. Right before you start, run `rm -f launches.txt` and `rm -rf ~/.driftguard-demo`, and don't run `claude mcp list` in between.
 - **Server stderr is hidden.** Neither client shows the proxy's stderr on screen. Use `alerts.log` for the live view. Claude Desktop also writes stderr to its MCP log files.
