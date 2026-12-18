@@ -33,6 +33,7 @@ Options:
 
 Alerts are printed on stderr. Everything is recorded in <state-dir>/audit.jsonl.
 Approve changed or new tools with:  python pins.py approve <server> [tool]
+Allow ONE call to a sensitive tool:  python pins.py allow <server>/<tool>
 """
 
 import argparse
@@ -50,6 +51,7 @@ from gateway.core import SEP, Proxy, Upstream
 from gateway.baseline import Baseline
 from gateway.guard import Guard
 from gateway.inspection import DEFAULT_RULES, load_rules
+from gateway.outbound import Outbound
 from gateway.pinning import PinStore
 from gateway.policy import ACTIONS, Policy
 from gateway.store import JsonStore
@@ -114,6 +116,7 @@ async def main(args: argparse.Namespace) -> None:
     audit = AuditLog(state / "audit.jsonl")
     rules = [] if args.no_inspection else load_rules(args.rules)
     baselines = JsonStore(state / "baselines.json")
+    outbound = Outbound(policy, JsonStore(state / "approvals.json"))  # layer 4: one for ALL servers
 
     def guard_for(name: str) -> Guard:
         """Layers 1-3 for one server. Everything they store is keyed by this name."""
@@ -130,7 +133,7 @@ async def main(args: argparse.Namespace) -> None:
             for name, command in args.upstreams:
                 print(f"[gateway] guarding '{name}': {command}  (state: {state})", file=sys.stderr)
                 channel = await stack.enter_async_context(upstream_stdio(command, name))
-                upstreams.append(Upstream(name, channel, guard_for(name)))
+                upstreams.append(Upstream(name, channel, guard_for(name), outbound))
             proxy = Proxy(upstreams, args.prefixed)
             await proxy.run(client)
         # Every server is stopped now. Leaving client_side_stdio() would wait for the agent to

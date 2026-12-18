@@ -15,6 +15,8 @@ Layers implemented so far:
     1. definition pinning (pinning.py)
     2. output inspection, heuristic rules (inspection.py + rules/output_rules.toml)
     3. behavioural baseline, statistics and rules (baseline.py)
+    4. outbound action rules (outbound.py), shared by all servers; passed in
+       to before_call by the proxy core
 """
 
 from typing import Any
@@ -118,8 +120,12 @@ class Guard:
 
     # -- tools/call ----------------------------------------------------------------
 
-    def before_call(self, tool: str, arguments: Any) -> tuple[dict[str, Any] | None, list[Detection]]:
+    def before_call(self, tool: str, arguments: Any,
+                    outbound: list[Detection] | None = None) -> tuple[dict[str, Any] | None, list[Detection]]:
         """Check a call before it reaches the server.
+
+        `outbound` holds layer 4's findings for this call (outbound.py); they are
+        decided on together with layer 1's.
 
         Returns (blocked_result, detections). If blocked_result is not None, the
         proxy sends it to the agent instead of forwarding the call.
@@ -131,19 +137,18 @@ class Guard:
                                     "not forwarded to server", [detection], "block"))
             return blocked_result(f"call to {tool!r} blocked: the tool is hidden by policy."), [detection]
 
-        if self.store.is_approved(self.server, tool, self.current_hash.get(tool)):
-            return None, []
-
-        detection = Detection(pinning.LAYER, "call-unapproved-tool",
-                              "call to a tool whose current definition is not approved")
-        action = self._decide(tool, [detection])
+        detections = list(outbound or [])
+        if not self.store.is_approved(self.server, tool, self.current_hash.get(tool)):
+            detections.append(Detection(pinning.LAYER, "call-unapproved-tool",
+                                        "its definition changed or it is new, and it has not been approved"))
+        action = self._decide(tool, detections)
         if action != "block":
-            return None, [detection]  # reported with the call's result
+            return None, detections  # reported with the call's result
 
         self._record(AuditEvent(self.server, "tools/call", tool, arguments,
-                                "not forwarded to server", [detection], "block"))
-        return blocked_result(f"call to {tool!r} blocked: its definition changed or it is new, "
-                              "and it has not been approved."), [detection]
+                                "not forwarded to server", detections, "block"))
+        reasons = "; ".join(d.message for d in detections if d.severity == "alert")
+        return blocked_result(f"call to {tool!r} blocked: {reasons}."), detections
 
     def on_call_result(self, tool: str, arguments: Any, result: dict[str, Any],
                        detections: list[Detection]) -> dict[str, Any]:

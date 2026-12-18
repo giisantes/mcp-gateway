@@ -11,3 +11,4 @@ __pycache__/
 
 # Local virtualenv
 .venv/
+door_demo/door.log

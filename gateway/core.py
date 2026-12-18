@@ -24,10 +24,13 @@ Two modes, chosen on the command line (see proxy.py):
 
 In both modes three kinds of message are intercepted:
 
-  1. tools/call requests (agent -> server): checked by that server's
-     guard.before_call. A blocked call is answered with an error, not forwarded.
+  1. tools/call requests (agent -> server): checked by layer 4 (outbound.py,
+     shared by all servers) and that server's guard.before_call. A blocked call
+     is answered with an error, not forwarded.
   2. tools/list and tools/call results (server -> agent): to match a response to
-     its request we remember each request's method by its JSON-RPC id.
+     its request we remember each request's method by its JSON-RPC id. Tool
+     descriptions and the results the agent receives are also handed to layer 4,
+     which remembers them to spot data moving to another server.
   3. notifications/tools/list_changed (server -> agent): forwarded, and the
      gateway also fetches the tool list itself, so a change is checked even if
      the agent never re-lists.
@@ -48,6 +51,7 @@ import anyio
 from . import __version__
 from .audit import AuditEvent
 from .guard import Guard
+from .outbound import Outbound
 from .transport import Channel
 
 SEP = "__"  # "<server>__<tool>"; proxy.py forbids "__" in server names so the split is unambiguous
@@ -56,10 +60,11 @@ SEP = "__"  # "<server>__<tool>"; proxy.py forbids "__" in server names so the s
 class Upstream:
     """One real MCP server behind the gateway, with its own guard (layers 1-3)."""
 
-    def __init__(self, name: str, channel: Channel, guard: Guard):
+    def __init__(self, name: str, channel: Channel, guard: Guard, outbound: Outbound):
         self.name = name
         self.channel = channel
         self.guard = guard
+        self.outbound = outbound  # layer 4, shared by every upstream
         # JSON-RPC id -> (method, params, detections-before-forwarding)
         self.pending: dict[Any, tuple[str, dict, list]] = {}
         # Gateway-originated requests waiting for an answer: id -> (event, slot)
@@ -92,6 +97,7 @@ class Upstream:
             if not cursor:
                 break
         self.tools_checked = True
+        self.outbound.remember_tools(self.name, visible)
         return visible
 
 
@@ -151,7 +157,9 @@ class Proxy:
         if not upstream.tools_checked:
             await upstream.list_and_check("before first tool call")
         args = params.get("arguments") or {}
-        blocked, detections = upstream.guard.before_call(tool, args)
+        # Layer 4 (skipped for a hidden tool, which is refused anyway, so no approval is spent).
+        outbound = [] if tool in upstream.guard.hidden_tools else upstream.outbound.check(upstream.name, tool, args)
+        blocked, detections = upstream.guard.before_call(tool, args, outbound)
         if blocked is not None:
             await self._reply(rid, blocked)  # the server never sees the call
             return
@@ -221,10 +229,14 @@ class Proxy:
                 if req_method == "tools/list" and "result" in msg:  # single mode only
                     msg["result"] = upstream.guard.on_tools_list(msg["result"], req_params, source="agent")
                     upstream.tools_checked = True
+                    upstream.outbound.remember_tools(upstream.name, msg["result"]["tools"])
                 elif req_method == "tools/call":
                     name, args = req_params.get("name", "?"), req_params.get("arguments") or {}
                     if "result" in msg:
-                        msg["result"] = upstream.guard.on_call_result(name, args, msg["result"], detections)
+                        checked = upstream.guard.on_call_result(name, args, msg["result"], detections)
+                        if checked is msg["result"]:  # a withheld result never reached the agent
+                            upstream.outbound.remember_result(upstream.name, checked)
+                        msg["result"] = checked
                     else:
                         upstream.guard.on_call_error(name, args, msg.get("error", {}), detections)
 

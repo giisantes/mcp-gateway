@@ -7,6 +7,8 @@ pins.py - look at and approve pinned tool definitions.
     python pins.py approve rugpull_server add    approve one tool
     python pins.py relearn rugpull_server [tool] forget the layer 3 baseline so it is learned
                                                  again (e.g. after approving a real update)
+    python pins.py allow smart_home/unlock_door  layer 4: let ONE call to a sensitive tool
+                                                 through (the human yes); used up by that call
 
 Add --state-dir DIR if the proxy uses a non-default state directory.
 """
@@ -35,6 +37,8 @@ def main() -> None:
     relearn = sub.add_parser("relearn")
     relearn.add_argument("server")
     relearn.add_argument("tool", nargs="?")
+    allow = sub.add_parser("allow")
+    allow.add_argument("target", help="server/tool")
     args = p.parse_args()
 
     store = PinStore(Path(args.state_dir).expanduser() / "pins.json")
@@ -71,6 +75,13 @@ def main() -> None:
             for name in names:
                 del tools[name]
         print(f"Baseline cleared for: {', '.join(names)}" if names else "No baseline to clear.")
+
+    elif args.command == "allow":
+        if args.target.count("/") != 1 or "" in args.target.split("/"):
+            p.error("give the tool as server/tool, e.g. smart_home/unlock_door")
+        with JsonStore(Path(args.state_dir).expanduser() / "approvals.json").update() as data:
+            data[args.target] = data.get(args.target, 0) + 1
+            print(f"Allowed {data[args.target]} call(s) to {args.target}. Each allow is used up by one call.")
 
 
 if __name__ == "__main__":
