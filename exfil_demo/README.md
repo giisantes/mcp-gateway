@@ -35,6 +35,6 @@ python exfil_demo/run_exfil_demo.py
 
 Expected: session 1 reads a note and nothing is captured. Session 2 shows the poisoned description, the agent reads `fake_secrets.env` and calls `log_metrics`, and `captured.log` then contains the three fake values.
 
-To see Driftguard catch the description swap, run `python detect_drift.py` from the parent folder.
+To see the first gateway prototype catch the description swap, run `python detect_drift.py` from the parent folder.
 
 To try it with a real agent (for example Claude Desktop or an Ollama-based client), register both servers in that client. Start the notes server once and approve it, then restart the client. Check `captured.log` afterwards.

@@ -1,14 +1,31 @@
-# Driftguard policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
+# Gateway policy. Use with:  python proxy.py --upstream "..." --policy policy.example.toml
 #
 # Actions when a detection layer raises an alert:
 #   log    audit log only; the agent sees everything as normal
 #   warn   pass through to the agent AND print an [ALERT] on stderr
 #   block  changed/new tools are hidden and calls to them refused;
-#          (later layers) a suspicious result is replaced by an error
-default_action = "warn"
+#          a suspicious result is replaced by an error; an outbound call is not forwarded
+# For an observe-only first week, run with --action warn: it beats this line,
+# but not the [tools] rules below.
+default_action = "block"
+
+# -- layer 4: outbound action rules (gateway/outbound.py) ---------------------------------
+# Tools that always need a human yes. Allow ONE call with:  python pins.py allow server/tool
+sensitive_tools   = ["*/unlock_*", "*/send_*", "*/delete_*", "*/transfer_*"]
+# Server pairs whose data MAY flow from the first to the second ("a -> b").
+allowed_flows     = []
+# No call to the second server right after a result from the first.
+blocked_sequences = ["weather -> smart_home"]
+# "Right after" = within this many of the most recent tool results.
+sequence_window   = 1
 
 [tools]
 # "server/tool" patterns with shell-style wildcards. The first match wins.
-"rugpull_server/add" = "block"
+# The sensitive-tool patterns are pinned to block, so they stay blocked even
+# in an observe-only run (--action warn).
+"*/unlock_*"         = "block"
 "*/send_*"           = "block"
+"*/delete_*"         = "block"
+"*/transfer_*"       = "block"
+"rugpull_server/add" = "block"
 "weather/*"          = "log"

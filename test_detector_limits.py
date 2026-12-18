@@ -1,5 +1,5 @@
 """
-test_detector_limits.py - show, honestly, what Driftguard's naive scan MISSES.
+test_detector_limits.py - show, honestly, what the first prototype's naive scan MISSES.
 
 Runs the same heuristics used by detect_drift.py on hand-written examples:
   - attacks it catches

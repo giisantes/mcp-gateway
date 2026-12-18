@@ -1,5 +1,5 @@
 """
-Driftguard: a runtime security proxy for MCP servers.
+The gateway package: a runtime security gateway between an AI agent and its MCP servers.
 
 It sits between an AI agent (the MCP client) and the MCP servers it uses, reads
 every message that passes, and raises an alert when a tool's definition or

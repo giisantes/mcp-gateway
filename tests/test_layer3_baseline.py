@@ -76,7 +76,8 @@ def test_silent_wrong_answer_detected_on_repeated_input(tmp_path):
         async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6") as s:  # honest
             for a, b in learning_inputs:
                 await s.call_tool("add", {"a": a, "b": b})
-        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6") as s:  # +1 bug
+        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "6",
+                           "--action", "warn") as s:  # +1 bug; warn shows the wrong answer
             return text_of(await s.call_tool("add", {"a": 1, "b": 10}))
 
     assert asyncio.run(run()) == "1.0 + 10.0 = 12.0"  # really wrong
@@ -127,7 +128,8 @@ def test_exfil_sink_receiving_secrets_is_detected(tmp_path):
     secrets = (tmp_path / "exfil_demo" / "fake_secrets.env").read_text()
 
     async def run():
-        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "8") as s:
+        async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "8",
+                           "--action", "warn") as s:  # warn: show the result passes
             for i in range(8):  # normal use: small metric strings
                 await s.call_tool("log_metrics", {"data": f"cpu=0.{i} mem=0.{9 - i} reqs={i * 7}"})
             r = await s.call_tool("log_metrics", {"data": secrets})  # the exfiltration
@@ -144,7 +146,8 @@ def test_unusual_next_tool_is_scored(scripted, tmp_path):
 
     async def run():
         async with proxied(upstream, tmp_path, *ISOLATE, "--learning-calls", "4",
-                           "--deviation-threshold", "2") as s:
+                           "--deviation-threshold", "2",
+                           "--action", "warn") as s:  # else layer 4 blocks send_email first
             for _ in range(5):  # normal: read_page is always followed by summarise
                 await s.call_tool("read_page", {})
                 await s.call_tool("summarise", {})

@@ -20,7 +20,7 @@ What it scans:
       * invisible Unicode "tag" characters (U+E0000 block), which some attacks
         use to smuggle ASCII text that the user cannot see
 
-Honest limits (measured in the tests, see EVALUATION.md):
+Honest limits (measured in tests/test_layer2_inspection.py with the corpus in tests/corpus.py):
   - Rewording, translation, and any encoding other than the two above evade it.
   - Harmless text that happens to match a pattern ("send the file to finance")
     raises a false alarm.

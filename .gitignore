@@ -1,10 +1,14 @@
 # Files the demos and the proxy create at run time
 launches.txt
 approved_tools.json
-driftguard_log.jsonl
+gateway_log.jsonl
 exfil_demo/notes_launches.txt
 exfil_demo/captured.log
-.driftguard/
+.mcp-gateway/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Local virtualenv
+.venv/
+door_demo/door.log
