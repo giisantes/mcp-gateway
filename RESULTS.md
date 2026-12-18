@@ -98,7 +98,21 @@ Other limits: only text and `structuredContent` of results are remembered (image
 
 The cost: a false alarm from a layer that blocks now **withholds a real result** instead of only warning. The two layer 2 false alarms in the corpus (a search result about prompt injection, help text naming a tool) would be withheld; that is inferred from the rule match, not run end to end.
 
-**Layer 3 only warns by default.** It is a statistical guess, and blocking on it broke normal use. Measured: in the layer 3 long-result case (`test_false_alarm_legitimately_long_result`), plain block-by-default gave the agent `[toria] Blocked: the result of 'search' was withheld because it looked suspicious (rules: behaviour-deviation).` instead of its 40-line search result. So when layer 3 is the *only* layer alerting, its action is capped at the policy's `baseline_action` (default `"warn"`). After the cap, the same run returned all 40 lines and logged the alert as `warn`. With `baseline_action = "block"` in the policy, layer 3 withholds results again (`test_policy_baseline_action_block_withholds_result`). When layer 3 alerts together with another layer, the other layer's action applies. The price: layer 3's catches (the silent wrong answer, the exfil sink receiving secrets) now reach the agent with a warning, not a block.
+**Layer 3 only warns by default.** It is a statistical guess, and blocking on it broke normal use. Measured: in the layer 3 long-result case (`test_false_alarm_legitimately_long_result`), plain block-by-default gave the agent `[toria] Blocked: the result of 'search' was withheld because it looked suspicious (rules: behaviour-deviation).` instead of its 40-line search result. So when layer 3 is the *only* layer alerting, its action is capped at the policy's `baseline_action` (default `"warn"`). After the cap, the same run returned all 40 lines and logged the alert as `warn`. With `baseline_action = "block"` in the policy, layer 3 withholds results again (`test_policy_baseline_action_block_withholds_result`). When layer 3 alerts together with another layer, the other layer's action applies. The price: some layer 3 catches now reach the agent with only a warning.
+
+What that means for each layer 3 catch, re-run with **all layers on and default settings** (`tests/test_layer3_catches_under_defaults.py`):
+
+| Layer 3 catch | Outcome now | By |
+|---|---|---|
+| rugpull's injected note from call 4 | **blocked** (calls 4 and 5 withheld) | layer 2 keyword rules |
+| Exfil sink, secret read through the `files` server behind Toria | **blocked**, `captured.log` holds only the 8 harmless metric lines | layer 4 taint (files → metrics) |
+| Unusual next tool (`send_email` after `read_page`) | **blocked**, never forwarded, so layer 3 never scores it | layer 4 sensitive tool |
+| Calculator silently returns a wrong answer | **warn only**: the agent gets `1.0 + 10.0 = 12.0` | layer 3 alone |
+| Output starts containing a file path / URL | **warn only**: both results reach the agent | layer 3 alone (layer 2 has no rule for it) |
+| JSON tool suddenly returns plain text | **warn only** | layer 3 alone |
+| Exfil sink, secret read with the agent's **own** file tools | **missed**: the secret is in `captured.log` | layer 3 flags it, but too late (strict xfail) |
+
+The last row holds even with `baseline_action = "block"`: layer 3 judges a call when its result comes back, after the server has already run it, so blocking only withholds the "Metrics logged." reply. Tested for both settings; this is the same native-read gap as in layer 4.
 
 Three existing tests assumed warn (they check that a flagged result or call still reaches the agent) and now pass `--action warn`; two more layer 3 tests needed it until the layer 3 cap, and now check that layer 3 alone logs `warn`; the layer 2 corpus xfails are now real `xfail(strict=True)` marks, so a fixed gap fails the run.
 
