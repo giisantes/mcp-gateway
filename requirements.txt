@@ -1,0 +1,4 @@
+# Driftguard runtime. Tested with mcp 2.3.0 and mcp 1.30.0 on Python 3.13.
+mcp>=1.30
+# Only needed to run the test suite.
+pytest>=8

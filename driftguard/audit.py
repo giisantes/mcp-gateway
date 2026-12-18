@@ -62,27 +62,41 @@ class AuditLog:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def print_alerts(event: AuditEvent) -> None:
+def print_alerts(event: AuditEvent, also_to: Path | None = None) -> None:
     """Print what happened to stderr, in a form a person can read at a glance.
 
     Format:  [ALERT] rugpull_server/add: output contains ... (rule: x) -> warn
     "log" actions stay silent (log file only). Info-level notes print as [info].
+
+    If `also_to` is given, the same lines are appended to that file with a
+    timestamp. Clients such as Claude Code hide a server's stderr, so
+    `tail -f ~/.driftguard/alerts.log` is the easy way to watch alerts live.
     """
+    lines = _alert_lines(event)
+    for line in lines:
+        print(line, file=sys.stderr)
+    if also_to is not None and lines:
+        stamp = datetime.now().strftime("%H:%M:%S")
+        with open(also_to, "a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(f"{stamp} {line}\n" if not line.startswith("    ") else f"         {line}\n")
+
+
+def _alert_lines(event: AuditEvent) -> list[str]:
+    out = []
     where = f"{event.server}/{event.tool}" if event.tool else event.server
     for d in event.detections:
         if d.severity == "note":
             continue
         if d.severity == "info":
-            print(f"[info] {where}: {d.message}", file=sys.stderr)
+            out.append(f"[info] {where}: {d.message}")
             continue
         if event.action == "log":
             continue
         label = "BLOCKED" if event.action == "block" else "ALERT"
-        print(f"[{label}] {where}: {d.message} (rule: {d.rule}, layer {d.layer}) -> {event.action}",
-              file=sys.stderr)
-        if d.detail:
-            for line in d.detail.splitlines():
-                print(f"    {line}", file=sys.stderr)
+        out.append(f"[{label}] {where}: {d.message} (rule: {d.rule}, layer {d.layer}) -> {event.action}")
+        out.extend(f"    {line}" for line in d.detail.splitlines())
+    return out
 
 
 def summarise_result(result: dict[str, Any] | None, limit: int = 200) -> str:

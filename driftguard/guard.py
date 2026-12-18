@@ -58,7 +58,7 @@ class Guard:
         """Write the event to the audit log and print its alerts (once per key)."""
         self.audit.write(event)
         if event.detections and (dedupe_key is None or dedupe_key not in self._printed):
-            print_alerts(event)
+            print_alerts(event, also_to=self.audit.path.parent / "alerts.log")
             if dedupe_key is not None:
                 self._printed.add(dedupe_key)
 
