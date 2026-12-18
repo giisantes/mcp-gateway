@@ -161,6 +161,11 @@ class PinStore:
             data["servers"][server] = entry
         return done
 
+    def approved_by_user(self, server: str, tool: str, current_hash: str) -> bool:
+        """True if a person explicitly approved this exact definition (not first-use)."""
+        pin = self.read()["servers"].get(server, {}).get("approved", {}).get(tool)
+        return bool(pin) and pin["hash"] == current_hash and pin.get("approved_by") == "user"
+
     def is_approved(self, server: str, tool: str, current_hash: str | None) -> bool:
         """True if this tool, with this exact definition hash, is approved."""
         approved = self.read()["servers"].get(server, {}).get("approved", {})

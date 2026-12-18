@@ -13,19 +13,21 @@ the agent should actually receive.
 
 Layers implemented so far:
     1. definition pinning (pinning.py)
+    2. output inspection, heuristic rules (inspection.py + rules/output_rules.toml)
 """
 
 from typing import Any
 
-from . import pinning
+from . import inspection, pinning
 from .audit import AuditEvent, AuditLog, Detection, print_alerts, summarise_result
 from .policy import Policy
 
 
 class Guard:
     def __init__(self, server: str, store: pinning.PinStore, policy: Policy, audit: AuditLog,
-                 trust_on_first_use: bool = True):
+                 trust_on_first_use: bool = True, rules: list[inspection.Rule] | None = None):
         self.server = server
+        self.rules = rules or []  # layer 2 rules; empty list = layer 2 off
         self.store = store
         self.policy = policy
         self.audit = audit
@@ -36,6 +38,9 @@ class Guard:
         # Alerts already printed this session, so a change seen in several
         # listings is printed once (it is still logged and enforced every time).
         self._printed: set[tuple] = set()
+        # Tools hidden from the agent by a "block" decision on the latest listing.
+        # Calls to them are refused too, even if the agent knows the name.
+        self.hidden_tools: set[str] = set()
 
     # -- decisions -------------------------------------------------------------
 
@@ -71,6 +76,16 @@ class Guard:
             digest = pinning.fingerprint(tool)
             self.current_hash[name] = digest
             detections = found.pop(name, [])
+            # Layer 2 on the definition: catches some servers that are poisoned
+            # from the first connection, which pinning alone would accept.
+            definition_hits = inspection.inspect_definition(tool, self.rules)
+            if definition_hits and self.store.approved_by_user(self.server, name, digest):
+                # A person reviewed and approved this exact text with `pins.py approve`.
+                # Their decision beats the heuristic: keep the hits as info only.
+                for d in definition_hits:
+                    d.severity = "info"
+                    d.message += " (approved by user, not enforced)"
+            detections += definition_hits
             action = self._decide(name, detections)
             if detections:
                 self._record(AuditEvent(self.server, "tools/list", name, None,
@@ -79,8 +94,10 @@ class Guard:
                              dedupe_key=("list", name, digest))
             if action == "block":
                 hidden.append(name)  # the agent never sees this tool
+                self.hidden_tools.add(name)
             else:
                 visible.append(tool)
+                self.hidden_tools.discard(name)
 
         # Whatever is left in `found` is about tools that were NOT listed (removed).
         for name, detections in found.items():
@@ -103,6 +120,13 @@ class Guard:
         Returns (blocked_result, detections). If blocked_result is not None, the
         proxy sends it to the agent instead of forwarding the call.
         """
+        if tool in self.hidden_tools:
+            detection = Detection("guard", "call-to-hidden-tool",
+                                  "call to a tool that was hidden from the agent by a block decision")
+            self._record(AuditEvent(self.server, "tools/call", tool, arguments,
+                                    "not forwarded to server", [detection], "block"))
+            return blocked_result(f"call to {tool!r} blocked: the tool is hidden by policy."), [detection]
+
         if self.store.is_approved(self.server, tool, self.current_hash.get(tool)):
             return None, []
 
@@ -119,10 +143,15 @@ class Guard:
 
     def on_call_result(self, tool: str, arguments: Any, result: dict[str, Any],
                        detections: list[Detection]) -> dict[str, Any]:
-        """Log the call. Later layers will inspect `result` here too."""
+        """Inspect a tool result, log the call, and return what the agent gets."""
+        detections = detections + inspection.inspect_result(result, self.rules)  # layer 2
         action = self._decide(tool, detections)
         self._record(AuditEvent(self.server, "tools/call", tool, arguments,
                                 summarise_result(result), detections, action))
+        if action == "block":
+            rules = ", ".join(sorted({d.rule for d in detections if d.severity == "alert"}))
+            return blocked_result(f"the result of {tool!r} was withheld because it looked "
+                                  f"suspicious (rules: {rules}).")
         return result
 
     def on_call_error(self, tool: str, arguments: Any, error: dict[str, Any],

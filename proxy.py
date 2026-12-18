@@ -16,6 +16,8 @@ Options:
     --state-dir DIR    where pins.json and audit.jsonl live (default: ~/.driftguard)
     --no-tofu          do not auto-approve tools the first time a server is seen;
                        every tool then starts as "new, not yet approved"
+    --rules FILE       layer 2 rules (default: rules/output_rules.toml)
+    --no-inspection    turn layer 2 (output inspection) off
 
 Alerts are printed on stderr. Everything is recorded in <state-dir>/audit.jsonl.
 Approve changed or new tools with:  python pins.py approve <server> [tool]
@@ -31,6 +33,7 @@ import anyio
 from driftguard.audit import AuditLog
 from driftguard.core import Proxy
 from driftguard.guard import Guard
+from driftguard.inspection import DEFAULT_RULES, load_rules
 from driftguard.pinning import PinStore
 from driftguard.policy import ACTIONS, Policy
 from driftguard.transport import client_side_stdio, upstream_stdio
@@ -53,6 +56,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--action", choices=ACTIONS, default="warn", help="default action")
     p.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR))
     p.add_argument("--no-tofu", action="store_true", help="never auto-approve on first use")
+    p.add_argument("--rules", default=str(DEFAULT_RULES), help="layer 2 rules file (TOML)")
+    p.add_argument("--no-inspection", action="store_true", help="turn layer 2 off")
     return p.parse_args(argv)
 
 
@@ -65,6 +70,7 @@ async def main(args: argparse.Namespace) -> None:
         policy=Policy.load(args.policy, default_action=args.action),
         audit=AuditLog(state / "audit.jsonl"),
         trust_on_first_use=not args.no_tofu,
+        rules=[] if args.no_inspection else load_rules(args.rules),
     )
     print(f"[driftguard] guarding '{name}': {args.upstream}  (state: {state})", file=sys.stderr)
 

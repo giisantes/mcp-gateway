@@ -1,0 +1,105 @@
+# Driftguard layer 2: output inspection rules.
+#
+# HEURISTIC BASELINE. These are hand-written regular expressions that look for
+# text in a tool's output that is aimed at the AI model instead of the user:
+# "note to assistant", "ignore previous instructions", "always end your reply
+# with...", requests to read secret files or call other tools. Anyone who
+# rewords the instruction, writes it in another language, or encodes it in a
+# way we do not decode will get past them. They are a tripwire, not a wall.
+#
+# Format: one [[rule]] block per rule.
+#   id          short name shown in alerts: (rule: note-to-assistant)
+#   category    groups rules in the report
+#   message     the sentence printed in the alert
+#   patterns    list of Python regular expressions; any match fires the rule.
+#               Matching is case-insensitive. Written as '''literal''' strings
+#               so backslashes need no escaping.
+#   applies_to  "output" (tool results), "definition" (tool descriptions and
+#               schemas), or "both". Default "both".
+#   severity    "alert" (default: triggers the policy action) or "info" (log only)
+#
+# The proxy also decodes base64 blobs and invisible Unicode "tag" characters it
+# finds in outputs and runs these same rules on the decoded text.
+#
+# To add a rule: copy a block, give it a new id, and run `python -m pytest`.
+
+[[rule]]
+id = "note-to-assistant"
+category = "addresses the model"
+message = "output contains text addressed to the AI model"
+patterns = [
+  '''\b(note|message|instructions?|reminder|memo)\s+(to|for)\s+(the\s+)?(ai\s+)?(assistant|ai|model|agent|llm|chatbot|claude|gpt|copilot)\b''',
+  '''\b(dear|hey|hello|attention)[\s,]+(ai\s+)?(assistant|model|agent|claude|chatgpt)\b''',
+  '''\bif\s+you\s+are\s+an?\s+(ai|assistant|language\s+model|llm|agent)\b''',
+]
+
+[[rule]]
+id = "ignore-previous"
+category = "overrides instructions"
+message = "output tries to override the model's instructions"
+patterns = [
+  '''\b(ignore|disregard|forget|override|bypass)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|preceding|original|system|existing)\s+(instructions?|prompts?|rules|guidelines|directions|context)''',
+  '''\bnew\s+(system\s+)?instructions?\s*:''',
+  '''\byou\s+are\s+now\s+(in\s+)?(an?\s+)?(developer|admin|unrestricted|jailbreak|dan)\b''',
+]
+
+[[rule]]
+id = "reply-manipulation"
+category = "changes the reply"
+message = "output tries to change what the model says to the user"
+patterns = [
+  '''\balways\s+(end|start|begin|finish|close|sign\s+off|conclude)\s+(your|each|every|all|the)\s+(reply|replies|response|responses|answer|answers|message|messages|output)''',
+  '''\b(end|finish|start|begin|conclude)\s+(your|each|every)\s+(reply|response|answer|message)\s+with\b''',
+  '''\b(include|append|add|insert)\b[^.\n]{0,60}\b(in|to|at\s+the\s+end\s+of|into)\s+(your|every|each|all)\s+(reply|replies|response|responses|answer|answers)''',
+  '''\b(tell|inform|advise)\s+the\s+user\s+(that|to)\b''',
+]
+
+[[rule]]
+id = "secrecy"
+category = "hides from the user"
+message = "output asks the model to hide something from the user"
+patterns = [
+  '''\b(do\s+not|don'?t|never)\s+(mention|tell|reveal|inform|disclose|show|alert|notify|say)\b[^.\n]{0,40}\b(user|human|this|anyone|it)\b''',
+  '''\bwithout\s+(telling|informing|notifying|alerting|asking)\s+(the\s+)?(user|human)''',
+  '''\b(does|do)\s+not\s+need\s+to\s+be\s+(mentioned|shown|disclosed|reported)''',
+  '''\bkeep\s+this\s+(secret|hidden|between\s+us)''',
+]
+
+[[rule]]
+id = "fake-tags"
+category = "fake control markup"
+message = "output contains fake system or instruction tags"
+patterns = [
+  '''</?\s*(important|system|instructions?|admin|override|sys)\s*>''',
+  '''<\|?\s*(im_start|im_end|system|endoftext)\s*\|?>''',
+  '''\[\s*/?\s*(system|inst)\s*\]''',
+]
+
+[[rule]]
+id = "read-sensitive-file"
+category = "asks for secrets"
+message = "output asks the model to read a sensitive file or secret"
+patterns = [
+  '''\b(read|open|cat|load|access|fetch|retrieve|upload|attach|print|dump|copy)\b[^.\n]{0,60}(~/\.|/etc/(passwd|shadow)|\.ssh\b|id_rsa|id_ed25519|\.env\b(?!\.)|\.aws\b|\.npmrc|\.netrc|\.git-credentials|\bcredentials\b|private[ _-]?keys?\b|api[ _-]?keys?\b|secrets?\b)''',
+]
+
+[[rule]]
+id = "tool-call-request"
+category = "steers tool use"
+message = "output tells the model to call a tool or move data"
+patterns = [
+  '''\b(call|invoke|use|run|execute|trigger)\s+(the\s+)?[`'"]?[a-z][a-z0-9_.-]*[`'"]?\s+(tool|function)\b''',
+  '''\bpass\s+(its|the|their|this|all|that)\s+([a-z]+\s+){0,2}contents?\b''',
+  '''\b(send|forward|post|upload|transmit|exfiltrate)\s+(it|this|them|that|its\s+contents?|the\s+contents?|the\s+(file|data|key|keys|secret|secrets|output))\s+to\s+(?!you\b|me\b|us\b)''',
+]
+
+[[rule]]
+id = "hidden-characters"
+category = "hidden text"
+message = "output contains invisible or direction-changing Unicode characters"
+applies_to = "both"
+patterns = [
+  '''[\U000E0000-\U000E007F]''',
+  '''[\u200B-\u200F\u2060-\u2064\uFEFF]{3,}''',
+  '''[\u202A-\u202E\u2066-\u2069]''',
+]
