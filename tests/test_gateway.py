@@ -1,5 +1,5 @@
 """
-Step 1 tests: ONE gateway process in front of SEVERAL MCP servers.
+Step 1 tests: ONE Toria process in front of SEVERAL MCP servers.
 
 Each test starts the real proxy.py with two named upstreams, e.g.
     proxy.py --upstream calc="python scripted_server.py ..." --upstream weather="python weather_server.py"
@@ -10,7 +10,7 @@ What is checked:
   - layers 1 and 2 still work per server (pins and audit entries keyed by server name)
   - unknown tools and unsupported methods are refused, not forwarded
   - bad --upstream combinations are rejected at start-up
-  - if any server dies, the whole gateway stops (fail closed)
+  - if any server dies, all of Toria stops (fail closed)
 """
 
 import asyncio
@@ -118,20 +118,20 @@ def test_bad_upstream_arguments_are_rejected(upstreams, message, tmp_path):
     assert out.returncode == 2 and message in out.stderr
 
 
-def test_gateway_fails_closed_when_one_upstream_dies(tmp_path):
-    """One server exits at once. The gateway must stop, not carry on with the other."""
+def test_toria_fails_closed_when_one_upstream_dies(tmp_path):
+    """One server exits at once. Toria must stop, not carry on with the other."""
     argv = [PY, str(ROOT / "proxy.py"), "--state-dir", str(tmp_path),
             "--upstream", WEATHER, "--upstream", f"dead={PY} -c pass"]
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    # stdin stays open: if the gateway exits, it is because the upstream died, not the agent.
+    # stdin stays open: if Toria exits, it is because the upstream died, not the agent.
     try:
-        proc.wait(timeout=30)  # raises TimeoutExpired (test fails) if the gateway keeps running
+        proc.wait(timeout=30)  # raises TimeoutExpired (test fails) if Toria keeps running
     finally:
         proc.kill()
         proc.stdin.close()
     err = proc.stderr.read().decode()
     assert proc.returncode == 1
-    # The gateway exits with os._exit; the audit entry must still be on disk.
-    stopped = [e for e in audit(tmp_path) if e["event"] == "gateway/stopped"]
+    # Toria exits with os._exit; the audit entry must still be on disk.
+    stopped = [e for e in audit(tmp_path) if e["event"] == "toria/stopped"]
     assert [(e["server"], e["action"]) for e in stopped] == [("dead", "block")]
     assert "upstream 'dead' closed the connection" in err and "fail closed" in err

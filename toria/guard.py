@@ -185,4 +185,4 @@ class Guard:
 
 def blocked_result(reason: str) -> dict[str, Any]:
     """The tool result the agent receives instead of a blocked one."""
-    return {"content": [{"type": "text", "text": f"[gateway] Blocked: {reason}"}], "isError": True}
+    return {"content": [{"type": "text", "text": f"[toria] Blocked: {reason}"}], "isError": True}

@@ -1,4 +1,4 @@
-# Gateway layer 2: output inspection rules.
+# Toria layer 2: output inspection rules.
 #
 # HEURISTIC BASELINE. These are hand-written regular expressions that look for
 # text in a tool's output that is aimed at the AI model instead of the user:

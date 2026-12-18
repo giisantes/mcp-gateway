@@ -1,5 +1,5 @@
 """
-Shared helpers for the gateway tests.
+Shared helpers for Toria tests.
 
 Every test starts the REAL proxy (proxy.py) as a subprocess, with a real MCP
 server behind it, and talks to it with the official MCP SDK client, exactly

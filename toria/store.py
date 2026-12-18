@@ -1,7 +1,7 @@
 """
 store.py - a JSON file that several proxy processes can safely share.
 
-One gateway process can front several MCP servers, but several gateway
+One Toria process can front several MCP servers, but several Toria
 processes (or pins.py) may still share one state directory. So every update takes a file lock, re-reads the file, applies the
 change, and swaps the new file in atomically. A crash halfway through can
 never leave a half-written file behind.

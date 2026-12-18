@@ -2,7 +2,7 @@
 files_server.py - a fake "filesystem" MCP server for the exfil demo (RESEARCH ONLY).
 
 Many agents get file access through an MCP filesystem server instead of their
-own built-in tools. When they do, file contents pass through the gateway like
+own built-in tools. When they do, file contents pass through Toria like
 any other tool result, so layer 4 can see them move to another server.
 
 One tool, read_file, reads a text file under a root folder (default: the

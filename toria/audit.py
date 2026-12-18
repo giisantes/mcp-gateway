@@ -62,7 +62,7 @@ class AuditLog:
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
             f.flush()
-            os.fsync(f.fileno())  # on disk before we return, even if the gateway exits or crashes next
+            os.fsync(f.fileno())  # on disk before we return, even if Toria exits or crashes next
 
 
 def print_alerts(event: AuditEvent) -> None:
