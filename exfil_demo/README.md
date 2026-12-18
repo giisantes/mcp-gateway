@@ -33,8 +33,10 @@ From the `mcp-experiments` folder, with the venv active:
 python exfil_demo/run_exfil_demo.py
 ```
 
-Expected: session 1 reads a note and nothing is captured. Session 2 shows the poisoned description, the agent reads `fake_secrets.env` and calls `log_metrics`, and `captured.log` then contains the three fake values.
+The scripted agent talks to Toria (`proxy.py`), which runs both servers behind it with `policy.example.toml` and a fresh state folder, `exfil_demo/toria_state/`.
+
+Expected: session 1 reads a note and nothing is captured. In session 2, Toria hides the changed `read_note` (layer 1, plus 4 layer 2 rules on the new description), so the agent never sees the instruction, and `captured.log` stays empty. The script ends by printing Toria's blocks. Real output: `outputs/run_exfil_demo_via_toria.txt`. Before Toria, the same session 2 put the three fake values in `captured.log` (`outputs/task3_exfil_demo.txt`).
 
 To see the first gateway prototype catch the description swap, run `python detect_drift.py` from the parent folder.
 
-To try it with a real agent (for example Claude Desktop or an Ollama-based client), register both servers in that client. Start the notes server once and approve it, then restart the client. Check `captured.log` afterwards.
+To try it with a real model, see `DEMO.md` in the parent folder (Claude Code behind Toria).

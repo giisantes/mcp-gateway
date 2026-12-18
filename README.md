@@ -39,6 +39,8 @@ claude mcp add toria -- "$PWD/.venv/bin/python" "$PWD/proxy.py" \
     --policy "$PWD/policy.example.toml"
 ```
 
+For the real-model demo (Claude Code in front of Toria and all the demo servers), follow [DEMO.md](DEMO.md).
+
 Alerts go to stderr. Pins, approvals and the audit log live in `~/.toria/`. Allow one call to a sensitive tool with `python pins.py allow server/tool`. See `python proxy.py --help` for every option.
 
 Files the scripts create at run time: `launches.txt`, `approved_tools.json`, `gateway_log.jsonl`, `exfil_demo/notes_launches.txt`, `exfil_demo/captured.log`. Delete them any time; the scripts reset them.
@@ -56,7 +58,7 @@ Files the scripts create at run time: `launches.txt`, `approved_tools.json`, `ga
    cd ~/mcp-experiments
    source .venv/bin/activate
    python test_rugpull.py                 # task 2: both rug pulls
-   python exfil_demo/run_exfil_demo.py    # task 3: fake secrets end up in captured.log
+   python exfil_demo/run_exfil_demo.py    # task 3, now through Toria: captured.log stays empty
    python detect_drift.py                 # task 4: the prototype catches all three
    python test_detector_limits.py         # task 5: what it misses
    ```
