@@ -18,6 +18,10 @@ Options:
                        every tool then starts as "new, not yet approved"
     --rules FILE       layer 2 rules (default: rules/output_rules.toml)
     --no-inspection    turn layer 2 (output inspection) off
+    --learning-calls N layer 3: calls per tool used to learn normal behaviour (default 20)
+    --deviation-threshold T
+                       layer 3: deviation score that raises an alert (default 3)
+    --no-baseline      turn layer 3 (behavioural baseline) off
 
 Alerts are printed on stderr. Everything is recorded in <state-dir>/audit.jsonl.
 Approve changed or new tools with:  python pins.py approve <server> [tool]
@@ -32,10 +36,12 @@ import anyio
 
 from driftguard.audit import AuditLog
 from driftguard.core import Proxy
+from driftguard.baseline import Baseline
 from driftguard.guard import Guard
 from driftguard.inspection import DEFAULT_RULES, load_rules
 from driftguard.pinning import PinStore
 from driftguard.policy import ACTIONS, Policy
+from driftguard.store import JsonStore
 from driftguard.transport import client_side_stdio, upstream_stdio
 
 DEFAULT_STATE_DIR = Path.home() / ".driftguard"
@@ -58,6 +64,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--no-tofu", action="store_true", help="never auto-approve on first use")
     p.add_argument("--rules", default=str(DEFAULT_RULES), help="layer 2 rules file (TOML)")
     p.add_argument("--no-inspection", action="store_true", help="turn layer 2 off")
+    p.add_argument("--learning-calls", type=int, default=20, help="layer 3 learning window")
+    p.add_argument("--deviation-threshold", type=int, default=3, help="layer 3 alert threshold")
+    p.add_argument("--no-baseline", action="store_true", help="turn layer 3 off")
     return p.parse_args(argv)
 
 
@@ -71,6 +80,8 @@ async def main(args: argparse.Namespace) -> None:
         audit=AuditLog(state / "audit.jsonl"),
         trust_on_first_use=not args.no_tofu,
         rules=[] if args.no_inspection else load_rules(args.rules),
+        baseline=None if args.no_baseline else Baseline(
+            JsonStore(state / "baselines.json"), name, args.learning_calls, args.deviation_threshold),
     )
     print(f"[driftguard] guarding '{name}': {args.upstream}  (state: {state})", file=sys.stderr)
 

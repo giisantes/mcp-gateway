@@ -14,20 +14,24 @@ the agent should actually receive.
 Layers implemented so far:
     1. definition pinning (pinning.py)
     2. output inspection, heuristic rules (inspection.py + rules/output_rules.toml)
+    3. behavioural baseline, statistics and rules (baseline.py)
 """
 
 from typing import Any
 
 from . import inspection, pinning
+from .baseline import Baseline
 from .audit import AuditEvent, AuditLog, Detection, print_alerts, summarise_result
 from .policy import Policy
 
 
 class Guard:
     def __init__(self, server: str, store: pinning.PinStore, policy: Policy, audit: AuditLog,
-                 trust_on_first_use: bool = True, rules: list[inspection.Rule] | None = None):
+                 trust_on_first_use: bool = True, rules: list[inspection.Rule] | None = None,
+                 baseline: Baseline | None = None):
         self.server = server
         self.rules = rules or []  # layer 2 rules; empty list = layer 2 off
+        self.baseline = baseline  # layer 3; None = off
         self.store = store
         self.policy = policy
         self.audit = audit
@@ -145,6 +149,9 @@ class Guard:
                        detections: list[Detection]) -> dict[str, Any]:
         """Inspect a tool result, log the call, and return what the agent gets."""
         detections = detections + inspection.inspect_result(result, self.rules)  # layer 2
+        if self.baseline is not None:  # layer 3 (learns only from calls not already flagged)
+            flagged = any(d.severity == "alert" for d in detections)
+            detections += self.baseline.check_call(tool, arguments, result, already_flagged=flagged)
         action = self._decide(tool, detections)
         self._record(AuditEvent(self.server, "tools/call", tool, arguments,
                                 summarise_result(result), detections, action))

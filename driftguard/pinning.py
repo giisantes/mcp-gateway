@@ -32,18 +32,15 @@ Limits, stated plainly:
     same code, or the same remote host, is behind that name.
 """
 
-import contextlib
 import difflib
-import fcntl
 import hashlib
 import json
-import os
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .audit import Detection
+from .store import JsonStore
 
 LAYER = "1-pinning"
 
@@ -112,36 +109,11 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-class PinStore:
-    """The JSON file of approved and pending tool definitions.
-
-    Several proxy processes (one per MCP server) can share one file, so every
-    update takes a file lock, re-reads the file, changes it, and replaces it
-    atomically. A crash halfway through can never leave a half-written file.
-    """
+class PinStore(JsonStore):
+    """The JSON file of approved and pending tool definitions (see store.py)."""
 
     def __init__(self, path: str | Path):
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock_path = self.path.with_suffix(self.path.suffix + ".lock")
-
-    def read(self) -> dict[str, Any]:
-        try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return {"servers": {}}
-
-    @contextlib.contextmanager
-    def update(self):
-        """with store.update() as data: ...change data...  -> saved on exit."""
-        with open(self._lock_path, "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)  # wait for other proxy processes
-            data = self.read()
-            yield data
-            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".pins-")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, sort_keys=True)
-            os.replace(tmp, self.path)  # atomic swap
+        super().__init__(path, empty={"servers": {}})
 
     def approve(self, server: str, tool: str | None = None) -> list[str]:
         """Move pending tool(s) to approved. Returns the names approved."""

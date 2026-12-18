@@ -5,6 +5,8 @@ pins.py - look at and approve pinned tool definitions.
     python pins.py show rugpull_server add       full approved/pending definition and the diff
     python pins.py approve rugpull_server        approve ALL pending tools of a server
     python pins.py approve rugpull_server add    approve one tool
+    python pins.py relearn rugpull_server [tool] forget the layer 3 baseline so it is learned
+                                                 again (e.g. after approving a real update)
 
 Add --state-dir DIR if the proxy uses a non-default state directory.
 """
@@ -14,6 +16,7 @@ import json
 from pathlib import Path
 
 from driftguard.pinning import PinStore, explain_change
+from driftguard.store import JsonStore
 
 DEFAULT_STATE_DIR = Path.home() / ".driftguard"
 
@@ -29,6 +32,9 @@ def main() -> None:
     approve = sub.add_parser("approve")
     approve.add_argument("server")
     approve.add_argument("tool", nargs="?")
+    relearn = sub.add_parser("relearn")
+    relearn.add_argument("server")
+    relearn.add_argument("tool", nargs="?")
     args = p.parse_args()
 
     store = PinStore(Path(args.state_dir).expanduser() / "pins.json")
@@ -56,6 +62,15 @@ def main() -> None:
     elif args.command == "approve":
         done = store.approve(args.server, args.tool)
         print(f"Approved: {', '.join(done)}" if done else "Nothing pending to approve.")
+
+    elif args.command == "relearn":
+        baselines = JsonStore(Path(args.state_dir).expanduser() / "baselines.json")
+        with baselines.update() as data:
+            tools = data.get(args.server, {})
+            names = [t for t in list(tools) if args.tool in (None, t)]
+            for name in names:
+                del tools[name]
+        print(f"Baseline cleared for: {', '.join(names)}" if names else "No baseline to clear.")
 
 
 if __name__ == "__main__":

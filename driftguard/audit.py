@@ -33,7 +33,8 @@ class Detection:
     rule: str  # short machine-readable id, e.g. "definition-changed"
     message: str  # one readable sentence for the alert
     detail: str = ""  # optional longer text, e.g. the diff
-    severity: str = "alert"  # "alert" triggers the policy action; "info" is only logged
+    severity: str = "alert"  # "alert" triggers the policy action; "info" is logged and
+    #                          printed as [info]; "note" is logged only (never printed)
 
 
 @dataclass
@@ -69,6 +70,8 @@ def print_alerts(event: AuditEvent) -> None:
     """
     where = f"{event.server}/{event.tool}" if event.tool else event.server
     for d in event.detections:
+        if d.severity == "note":
+            continue
         if d.severity == "info":
             print(f"[info] {where}: {d.message}", file=sys.stderr)
             continue
